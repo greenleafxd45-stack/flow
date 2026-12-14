@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, master]
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -16,9 +19,31 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
-        run: ./gradlew assembleGithubDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flow-apk
-          path: app/build/outputs/apk/github/debug/*.apk
+      - name: Restore signing key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
+      - name: Build release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew assembleGithubRelease --no-daemon --console=plain 2>&1 | tee build.log
+      - name: Save error summary to the build-logs branch
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          { echo "run ${{ github.run_id }} result: ${{ job.status }}"; grep -nE "^e: |error:|FAILED|What went wrong|Execution failed|Unresolved|BUILD " -A4 build.log | head -400; } > /tmp/out/build-errors.txt || true
+          tail -n 150 build.log > /tmp/out/build-tail.txt || true
+          cd /tmp/out && git init -q -b build-logs && git add -A
+          git -c user.email=ci@example.com -c user.name=ci commit -qm "build log ${{ github.run_id }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" build-logs
+      - name: Attach APK to a release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls app/build/outputs/apk/github/release/*arm64-v8a*release*.apk | head -1)
+          gh release create "build-${{ github.run_number }}" "$APK" --title "Flow custom build ${{ github.run_number }}" --notes "Release APK (arm64)" --repo "${{ github.repository }}"
