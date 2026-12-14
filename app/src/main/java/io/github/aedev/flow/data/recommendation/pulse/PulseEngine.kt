@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
@@ -133,6 +134,11 @@ class PulseEngine private constructor(
      * viewer's thumb; only videos that are new since the last call are ranked, and they are added below.
      */
     suspend fun extend(
+        feed: PulseFeed,
+        incoming: List<Video>,
+    ): PulseFeed = withContext(Dispatchers.Default) { extendOffMain(feed, incoming) }
+
+    private suspend fun extendOffMain(
         feed: PulseFeed,
         incoming: List<Video>,
     ): PulseFeed {
