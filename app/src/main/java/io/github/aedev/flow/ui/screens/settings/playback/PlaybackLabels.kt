@@ -1,0 +1,95 @@
+package io.github.aedev.flow.ui.screens.settings.playback
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.AudioBarTap
+import io.github.aedev.flow.data.local.SpeedSwipeSide
+import io.github.aedev.flow.player.stream.CaptionTrackResolver
+import io.github.aedev.flow.ui.components.shared.playbackSpeedLabel
+import io.github.aedev.flow.utils.LanguageCatalog
+import io.github.aedev.flow.utils.formatMultiplierLabel
+
+/** How long a pause must last before a video rewinds on resume: seconds, then minutes and seconds. */
+@Composable
+internal fun resumeRewindPauseLabel(seconds: Int): String {
+    val minutes = seconds / 60
+    val rest = seconds % 60
+    return when {
+        seconds <= 0 -> stringResource(R.string.settings_resume_rewind_any_pause)
+        minutes == 0 -> pluralStringResource(R.plurals.player_settings_autoplay_countdown_seconds_template, seconds, seconds)
+        rest == 0 -> pluralStringResource(R.plurals.duration_minutes, minutes, minutes)
+        else -> stringResource(R.string.duration_minutes_seconds, minutes, rest)
+    }
+}
+
+@Composable
+internal fun countdownLabel(seconds: Int): String =
+    if (seconds <= 0) {
+        stringResource(R.string.player_settings_autoplay_countdown_none)
+    } else {
+        pluralStringResource(R.plurals.player_settings_autoplay_countdown_seconds_template, seconds, seconds)
+    }
+
+@Composable
+internal fun longPressSpeedLabel(speed: Float): String =
+    if (speed <= 0f) stringResource(R.string.player_appearance_long_press_speed_disabled) else playbackSpeedLabel(speed)
+
+@Composable
+internal fun speedSwipeSideLabel(side: SpeedSwipeSide): String =
+    stringResource(
+        when (side) {
+            SpeedSwipeSide.OFF -> R.string.player_settings_speed_swipe_off
+            SpeedSwipeSide.LEFT -> R.string.player_settings_speed_swipe_left
+            SpeedSwipeSide.RIGHT -> R.string.player_settings_speed_swipe_right
+        },
+    )
+
+@Composable
+internal fun speedSwipeStepLabel(step: Float): String =
+    stringResource(R.string.player_settings_speed_swipe_step_value, formatMultiplierLabel(step))
+
+@Composable
+internal fun doubleTapSeekLabel(seconds: Int): String =
+    if (seconds <= 0) {
+        stringResource(R.string.player_settings_double_tap_seek_off)
+    } else {
+        pluralStringResource(R.plurals.player_settings_autoplay_countdown_seconds_template, seconds, seconds)
+    }
+
+@Composable
+internal fun audioLanguageLabel(code: String): String =
+    if (code == PlaybackSettingsViewModel.ORIGINAL_AUDIO) {
+        stringResource(R.string.player_settings_audio_original)
+    } else {
+        LanguageCatalog.displayName(code)
+    }
+
+@Composable
+internal fun subtitleLanguageLabel(code: String): String =
+    if (code == CaptionTrackResolver.NO_PREFERRED_LANGUAGE) {
+        stringResource(R.string.player_settings_subtitle_language_none)
+    } else {
+        LanguageCatalog.displayName(code)
+    }
+
+@Composable
+internal fun audioBarTapLabel(tap: AudioBarTap): String =
+    stringResource(
+        when (tap) {
+            AudioBarTap.SOUND_ONLY_PLAYER -> R.string.player_settings_audio_bar_tap_sound_only
+            AudioBarTap.CONTROL_CARD -> R.string.player_settings_audio_bar_tap_card
+            AudioBarTap.VIDEO -> R.string.player_settings_audio_bar_tap_video
+        },
+    )
+
+@Composable
+internal fun audioBarTapDetail(tap: AudioBarTap): String =
+    stringResource(
+        when (tap) {
+            AudioBarTap.SOUND_ONLY_PLAYER -> R.string.player_settings_audio_bar_tap_sound_only_detail
+            AudioBarTap.CONTROL_CARD -> R.string.player_settings_audio_bar_tap_card_detail
+            AudioBarTap.VIDEO -> R.string.player_settings_audio_bar_tap_video_detail
+        },
+    )

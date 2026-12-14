@@ -1,0 +1,114 @@
+package io.github.aedev.flow.ui.components.musicplayer.common
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import io.github.aedev.flow.data.local.ImmersiveArtworkLook
+import io.github.aedev.flow.data.local.LyricsBackdrop
+import io.github.aedev.flow.data.local.MusicButtonStyle
+import io.github.aedev.flow.data.local.MusicCoverTap
+import io.github.aedev.flow.data.local.MusicPlainControlColors
+import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
+import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.PlayerRowButton
+import io.github.aedev.flow.data.local.defaultPlayerRowButtons
+import io.github.aedev.flow.ui.components.shared.MediaPalette
+import io.github.aedev.flow.ui.components.shared.rememberMediaPalette
+
+/** How Immersive Artwork draws: its [look], and whether it shows the art [full], with no blur, shade or fade. */
+@Immutable
+data class ImmersiveArt(
+    val look: ImmersiveArtworkLook = ImmersiveArtworkLook.FILL,
+    val full: Boolean = false,
+)
+
+/**
+ * How the full music player looks for the track on show: the cover's palette, the background style
+ * and its colours, the player's own scheme and the scheme its controls draw with.
+ */
+@Immutable
+internal class MusicPlayerAppearance(
+    val palette: MediaPalette,
+    val backdrop: PlayerBackdropColors,
+    val backgroundStyle: MusicPlayerBackgroundStyle,
+    val hideArtwork: Boolean,
+    val rowButtons: List<PlayerRowButton>,
+    val splitTransport: Boolean,
+    val buttonStyle: MusicButtonStyle,
+    val lyricsOnCover: Boolean,
+    val lyricsBackdrop: LyricsBackdrop,
+    val immersiveArt: ImmersiveArt,
+    val lyricLine: Boolean,
+    val hideTitle: Boolean,
+    val coverTap: MusicCoverTap,
+    val playerScheme: ColorScheme,
+    val controlScheme: ColorScheme,
+)
+
+/**
+ * Read once per player host from the user's player settings and the artwork at [thumbnailUrl].
+ * [style] replaces the chosen background style for a surface that always draws one look.
+ */
+@Composable
+internal fun rememberMusicPlayerAppearance(
+    thumbnailUrl: String?,
+    style: MusicPlayerBackgroundStyle? = null,
+): MusicPlayerAppearance {
+    val context = LocalContext.current
+    val playerPreferences = remember { PlayerPreferences(context) }
+    val chosenStyle by playerPreferences.musicPlayerBackgroundStyle.collectAsState(
+        initial = MusicPlayerBackgroundStyle.BLUR_GRADIENT,
+    )
+    val backgroundStyle = style ?: chosenStyle
+    val hideArtwork by playerPreferences.hideMusicPlayerArtwork.collectAsState(initial = false)
+    val rowButtons by playerPreferences.musicPlayerButtons.collectAsState(initial = defaultPlayerRowButtons(sleepTimerButton = false))
+    val splitTransport by playerPreferences.musicSplitTransport.collectAsState(initial = true)
+    val buttonStyle by playerPreferences.musicButtonStyle.collectAsState(initial = MusicButtonStyle.MODERN)
+    val lyricsOnCover by playerPreferences.immersiveLyricsOnCover.collectAsState(initial = false)
+    val lyricsBackdrop by playerPreferences.musicLyricsBackdrop.collectAsState(initial = LyricsBackdrop.HIDE_ART)
+    val immersiveLook by playerPreferences.immersiveArtworkLook.collectAsState(initial = ImmersiveArtworkLook.FILL)
+    val fullArtwork by playerPreferences.immersiveFullArtwork.collectAsState(initial = false)
+    val lyricLine by playerPreferences.musicPlayerLyricLine.collectAsState(initial = false)
+    val hideTitle by playerPreferences.musicPlayerHideTitle.collectAsState(initial = false)
+    val coverTap by playerPreferences.musicCoverTap.collectAsState(initial = MusicCoverTap.FULLSCREEN)
+    val followLightTheme by playerPreferences.musicPlayerFollowLightTheme.collectAsState(initial = false)
+    val palette = rememberMediaPalette(thumbnailUrl)
+    val lightPlayer = musicPlayerTurnsLight(backgroundStyle, followLightTheme, MaterialTheme.colorScheme.surface)
+    val playerScheme = rememberMusicPlayerColorScheme(palette, backgroundStyle, lightPlayer)
+    val backdrop = remember(palette, lightPlayer) { playerBackdropColors(palette.base, palette.accent, lightPlayer) }
+    val artworkControlColors by playerPreferences.musicArtworkControlColors.collectAsState(initial = true)
+    val plainControlColors by playerPreferences.musicPlainControlColors.collectAsState(initial = MusicPlainControlColors.MONOCHROME)
+    val controlScheme =
+        rememberMusicControlColorScheme(playerScheme, MaterialTheme.colorScheme, artworkControlColors, plainControlColors)
+    return MusicPlayerAppearance(
+        palette = palette,
+        backdrop = backdrop,
+        backgroundStyle = backgroundStyle,
+        hideArtwork = hideArtwork,
+        rowButtons = rowButtons,
+        splitTransport = splitTransport,
+        buttonStyle = buttonStyle,
+        lyricsOnCover = lyricsOnCover,
+        lyricsBackdrop = lyricsBackdrop,
+        immersiveArt = ImmersiveArt(immersiveLook, fullArtwork),
+        lyricLine = lyricLine,
+        hideTitle = hideTitle,
+        coverTap = coverTap,
+        playerScheme = playerScheme,
+        controlScheme = controlScheme,
+    )
+}
+
+/** Whether the transport draws as a split button, for a host that reads nothing else of the player's look. */
+@Composable
+internal fun rememberSplitTransport(): Boolean {
+    val context = LocalContext.current
+    val preferences = remember(context) { PlayerPreferences(context) }
+    val split by preferences.musicSplitTransport.collectAsState(initial = true)
+    return split
+}
