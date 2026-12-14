@@ -51,6 +51,7 @@ import io.github.aedev.flow.data.profile.Profile
 import io.github.aedev.flow.data.profile.displayName
 import io.github.aedev.flow.data.profile.isLocked
 import io.github.aedev.flow.ui.components.profiles.ProfileAvatar
+import io.github.aedev.flow.ui.components.profiles.ProfilePinDialog
 import io.github.aedev.flow.ui.components.profiles.ProfilePinField
 import io.github.aedev.flow.ui.components.profiles.ProfileSwitchViewModel
 import io.github.aedev.flow.ui.components.profiles.rememberAttemptText
