@@ -28,6 +28,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import io.github.aedev.flow.R
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.aedev.flow.player.filter.VideoFilterStore
 import io.github.aedev.flow.player.EnhancedPlayerState
 import io.github.aedev.flow.ui.components.equalizer.equalizerSummary
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
@@ -80,7 +84,8 @@ internal fun PlayerSettingsMainPage(
     sphericalDragSpeed: Float? = null,
     onSaveFrame: (() -> Unit)? = null,
 ) {
-    val videoRows = if (onSaveFrame != null) VIDEO_ROWS + 1 else VIDEO_ROWS
+    val videoRows = if (onSaveFrame != null) VIDEO_ROWS + 2 else VIDEO_ROWS + 1
+    val filtersOn by VideoFilterStore.get(LocalContext.current).state.collectAsStateWithLifecycle()
     val playbackRows = if (sponsorBlockSegmentCount > 0) PLAYBACK_ROWS + 1 else PLAYBACK_ROWS
     val qualityResolution =
         qualitySummaryResolution(
@@ -103,11 +108,18 @@ internal fun PlayerSettingsMainPage(
             shape = flowRowGroupShape(0, videoRows),
             onClick = { onNavigateToPage(PlayerSettingsPage.Quality) },
         )
+        FlowNavRow(
+            leadingIcon = Icons.Filled.Tune,
+            title = stringResource(R.string.video_filters),
+            trailingText = stringResource(if (filtersOn.enabled && !filtersOn.isNeutral) R.string.on else R.string.off),
+            shape = flowRowGroupShape(1, videoRows),
+            onClick = { onNavigateToPage(PlayerSettingsPage.Filters) },
+        )
         if (onSaveFrame != null) {
             FlowNavRow(
                 leadingIcon = Icons.Filled.PhotoCamera,
                 title = stringResource(R.string.player_frame_save),
-                shape = flowRowGroupShape(1, videoRows),
+                shape = flowRowGroupShape(2, videoRows),
                 onClick = onSaveFrame,
             )
         }

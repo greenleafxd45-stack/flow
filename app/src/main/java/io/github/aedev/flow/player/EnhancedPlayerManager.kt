@@ -39,6 +39,8 @@ import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
 import io.github.aedev.flow.player.analytics.PlaybackAnalyticsLogger
+import io.github.aedev.flow.player.filter.VideoFilterController
+import io.github.aedev.flow.player.filter.VideoFilterStore
 import io.github.aedev.flow.player.analytics.RenderedFirstFrameListener
 import io.github.aedev.flow.player.analytics.SphericalVideoListener
 import io.github.aedev.flow.player.analytics.VideoStartupTrace
@@ -621,6 +623,7 @@ class EnhancedPlayerManager private constructor() {
     private val backgroundServiceManager = BackgroundServiceManager()
     private var cacheManager: PlayerCacheManager? = null
     private var diskReadAhead: DiskReadAhead? = null
+    private var videoFilters: VideoFilterController? = null
     private var qualityManager: QualityManager? = null
     private var surfaceManager: SurfaceManager? = null
 
@@ -921,6 +924,15 @@ class EnhancedPlayerManager private constructor() {
         }
 
         audioFeaturesManager?.setPlayer(player!!)
+
+        // Picture filters: effects must be set before the first prepare, so this runs right after creation.
+        videoFilters?.release()
+        videoFilters =
+            player?.let { built ->
+                VideoFilterController(built, VideoFilterStore.get(context), scope) {
+                    reloadCurrentStream(null, "video-filters")
+                }
+            }
 
         // Apply initial loop preference + restore remembered playback speed
         scope.launch {
@@ -3912,6 +3924,8 @@ class EnhancedPlayerManager private constructor() {
         bandwidthSeedRecorder = null
         viewportJob?.cancel()
         viewportJob = null
+        videoFilters?.release()
+        videoFilters = null
         player?.release()
         player = null
         playerFactory.clearPreferences()

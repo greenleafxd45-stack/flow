@@ -97,6 +97,7 @@ fun SettingsMenuDialog(
             PlayerSettingsPage.SubtitleStyle -> stringResource(R.string.subtitle_style)
             PlayerSettingsPage.Equalizer -> stringResource(R.string.equalizer)
             PlayerSettingsPage.SphericalDragSpeed -> stringResource(R.string.player_settings_spherical_drag_speed)
+            PlayerSettingsPage.Filters -> stringResource(R.string.video_filters)
         }
     val backPage =
         when (currentPage) {
@@ -230,6 +231,10 @@ fun SettingsMenuDialog(
                     )
                 }
 
+                PlayerSettingsPage.Filters -> {
+                    PlayerSettingsFiltersPage()
+                }
+
                 PlayerSettingsPage.Audio -> {
                     PlayerSettingsAudioPage(
                         availableAudioTracks = playerState.availableAudioTracks,
@@ -293,6 +298,7 @@ enum class PlayerSettingsPage {
     SubtitleStyle,
     Equalizer,
     SphericalDragSpeed,
+    Filters,
 }
 
 private val SheetContentVerticalPadding = 12.dp

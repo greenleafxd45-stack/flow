@@ -267,5 +267,5 @@ It is distributed under the **GNU General Public License v3 (GPLv3)**.
 <div align="center">
   <a href="https://github.com/Flow-Tube"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.flow-tube.org/v1/badges/pill/part-of-flow-dark.svg"><img alt="Part of the Flow ecosystem" src="https://assets.flow-tube.org/v1/badges/pill/part-of-flow-light.svg" height="60"></picture></a>
   <br><br>
-  <sub>Made with ❤️ by A-EDev note I don't know how to code basically I was doing cuck coding claude build this I don't have any intention of stealing this app just wanna customise it my way that all if the owner want I will delete this repo</sub>
+  <sub>Made with ❤️ by A-EDev</sub>
 </div>
