@@ -196,10 +196,12 @@ class PlayerPreferences(
         val SEPARATE_PLAYLIST_KINDS = booleanPreferencesKey("separate_playlist_kinds")
         val PLAYLIST_LIST_ORDER = stringPreferencesKey("playlist_list_order")
         val PLAYLISTS_COMPACT_LAYOUT = booleanPreferencesKey("playlists_compact_layout")
+        val PLAYLISTS_COMPACT_CARDS = booleanPreferencesKey("playlists_compact_cards")
         val PLAYLISTS_SHOW_MUSIC = booleanPreferencesKey("playlists_show_music")
         val HOME_SHORTS_SHELF_ENABLED = booleanPreferencesKey("home_shorts_shelf_enabled")
         val HOME_SUBSCRIPTIONS_ENABLED = booleanPreferencesKey("home_subscriptions_enabled")
         val HOME_SNAPSHOT_RECORDING = booleanPreferencesKey("home_snapshot_recording")
+        val HOME_TITLE_PHRASES = booleanPreferencesKey("home_title_phrases")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val SUBSCRIPTION_COLLABORATIONS_ENABLED = booleanPreferencesKey("subscription_collaborations_enabled")
         val NOTES_SORT = stringPreferencesKey("notes_sort")
@@ -210,10 +212,13 @@ class PlayerPreferences(
         val BOTTOM_NAV_HIDE_ON_SCROLL = booleanPreferencesKey("bottom_nav_hide_on_scroll")
         val TOP_BAR_HIDE_ON_SCROLL = booleanPreferencesKey("top_bar_hide_on_scroll")
         val VIDEO_CARD_STYLE = stringPreferencesKey("video_card_style")
+        val THUMBNAIL_SIZE = stringPreferencesKey("thumbnail_size")
         val BOTTOM_NAV_LABELS = stringPreferencesKey("bottom_nav_labels")
         val BOTTOM_NAV_STYLE = stringPreferencesKey("bottom_nav_style")
+        val BAR_BLUR = booleanPreferencesKey("bar_blur")
         val BOTTOM_NAV_SCRUB = booleanPreferencesKey("bottom_nav_scrub")
         val BOTTOM_NAV_ICON_POP = booleanPreferencesKey("bottom_nav_icon_pop")
+        val BOTTOM_NAV_BOUNCY_PILL = booleanPreferencesKey("bottom_nav_bouncy_pill")
         val BOTTOM_NAV_SCROLL = stringPreferencesKey("bottom_nav_scroll")
         val BOTTOM_NAV_MINI_BESIDE = booleanPreferencesKey("bottom_nav_mini_beside")
         val SEARCH_SHOWS_NAV_BAR = booleanPreferencesKey("search_shows_nav_bar")
@@ -389,6 +394,8 @@ class PlayerPreferences(
         val MUSIC_CROSSFADE_MANUAL_SKIP = booleanPreferencesKey("music_crossfade_manual_skip")
         val FADE_PAUSE_RESUME = booleanPreferencesKey("fade_pause_resume")
         val FADE_PAUSE_RESUME_MS = intPreferencesKey("fade_pause_resume_ms")
+        val SEEK_CROSSFADE = booleanPreferencesKey("seek_crossfade")
+        val SEEK_CROSSFADE_MS = intPreferencesKey("seek_crossfade_ms")
         val MUSIC_TRACK_GAP_MS = intPreferencesKey("music_track_gap_ms")
         val MUSIC_TRACK_GAP_KEEP_ALBUMS = booleanPreferencesKey("music_track_gap_keep_albums")
         val RECAP_SOURCE = stringPreferencesKey("recap_source")
@@ -458,6 +465,7 @@ class PlayerPreferences(
         val SHOW_APP_LOGO_ICON = booleanPreferencesKey("show_app_logo_icon")
         val SHOW_PROFILE_IN_TOP_BAR = booleanPreferencesKey("show_profile_in_top_bar")
         val SETTINGS_IN_PROFILE_MENU = booleanPreferencesKey("settings_in_profile_menu")
+        val SHOW_NOTIFICATIONS_IN_TOP_BAR = booleanPreferencesKey("show_notifications_in_top_bar")
 
         // Player comments preview
         val COMMENTS_ENABLED = booleanPreferencesKey("comments_enabled")
@@ -1661,6 +1669,18 @@ class PlayerPreferences(
         }
     }
 
+    /** Compact playlists drawn as cards with a Play button instead of plain rows. */
+    val playlistsCompactCards: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.PLAYLISTS_COMPACT_CARDS] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setPlaylistsCompactCards(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.PLAYLISTS_COMPACT_CARDS] = enabled
+        }
+    }
+
     /** The Videos/Music choice on the playlists page, kept between visits. */
     val playlistsShowMusic: Flow<Boolean> =
         context.playerPreferencesDataStore.data
@@ -1737,6 +1757,20 @@ class PlayerPreferences(
     suspend fun setHomeSnapshotRecording(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.HOME_SNAPSHOT_RECORDING] = enabled
+        }
+    }
+
+    /**
+     * Title reading (#907): Home searches for phrases that watched titles share in place of two learned
+     * words put together, and leaves out subjects the viewer moved on from.
+     */
+    val homeTitlePhrases: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.HOME_TITLE_PHRASES] ?: false }
+
+    suspend fun setHomeTitlePhrases(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.HOME_TITLE_PHRASES] = enabled
         }
     }
 
@@ -1847,6 +1881,20 @@ class PlayerPreferences(
         }
     }
 
+    val thumbnailSize: Flow<ThumbnailSize> =
+        context.playerPreferencesDataStore.data
+            .map { preferences ->
+                preferences[Keys.THUMBNAIL_SIZE]
+                    ?.let { stored -> runCatching { ThumbnailSize.valueOf(stored) }.getOrNull() }
+                    ?: ThumbnailSize.DEFAULT
+            }.distinctUntilChanged()
+
+    suspend fun setThumbnailSize(size: ThumbnailSize) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.THUMBNAIL_SIZE] = size.name
+        }
+    }
+
     val bottomNavLabels: Flow<NavBarLabels> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
@@ -1875,6 +1923,18 @@ class PlayerPreferences(
         }
     }
 
+    // The top and bottom bars show the page behind them, blurred. Off by default.
+    val barBlur: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.BAR_BLUR] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setBarBlur(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.BAR_BLUR] = enabled
+        }
+    }
+
     // Dragging along the floating bar moves between tabs.
     val bottomNavScrub: Flow<Boolean> =
         context.playerPreferencesDataStore.data
@@ -1895,6 +1955,17 @@ class PlayerPreferences(
     suspend fun setBottomNavIconPop(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.BOTTOM_NAV_ICON_POP] = enabled
+        }
+    }
+
+    val bottomNavBouncyPill: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.BOTTOM_NAV_BOUNCY_PILL] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setBottomNavBouncyPill(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.BOTTOM_NAV_BOUNCY_PILL] = enabled
         }
     }
 
@@ -1934,6 +2005,7 @@ class PlayerPreferences(
         ) { style, labels, scrub, iconPop, scroll ->
             NavBarLook(style, labels, scrub, iconPop, scroll)
         }.combine(bottomNavMiniBeside) { look, miniBeside -> look.copy(miniBeside = miniBeside) }
+            .combine(bottomNavBouncyPill) { look, bounce -> look.copy(bounce = bounce) }
             .distinctUntilChanged()
 
     // Search keeps its full-screen layout unless this is on.
@@ -3718,6 +3790,29 @@ class PlayerPreferences(
         }
     }
 
+    /** Whether a seek inside a song crossfades from the old position to the new one (#2775). */
+    val musicSeekCrossfadeEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SEEK_CROSSFADE] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setMusicSeekCrossfadeEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SEEK_CROSSFADE] = enabled
+        }
+    }
+
+    val musicSeekCrossfadeMs: Flow<Int> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SEEK_CROSSFADE_MS] ?: DEFAULT_SEEK_CROSSFADE_MS }
+            .distinctUntilChanged()
+
+    suspend fun setMusicSeekCrossfadeMs(ms: Int) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SEEK_CROSSFADE_MS] = ms
+        }
+    }
+
     /** A pause between songs, 0 for none (#2291). */
     val musicTrackGapMs: Flow<Int> =
         context.playerPreferencesDataStore.data
@@ -5114,6 +5209,16 @@ class PlayerPreferences(
         }
     }
 
+    val showNotificationsInTopBar: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.SHOW_NOTIFICATIONS_IN_TOP_BAR] ?: true }
+
+    suspend fun setShowNotificationsInTopBar(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.SHOW_NOTIFICATIONS_IN_TOP_BAR] = enabled
+        }
+    }
+
     // Screen-level view mode toggles
     val searchIsGridMode: Flow<Boolean> =
         context.playerPreferencesDataStore.data
@@ -6295,6 +6400,7 @@ enum class SponsorBlockAction {
 
 const val DEFAULT_CROSSFADE_MS = 3_000
 const val DEFAULT_PAUSE_FADE_MS = 400
+const val DEFAULT_SEEK_CROSSFADE_MS = 500
 private const val MS_PER_CROSSFADE_SECOND = 1_000
 
 /** How the two songs' volumes move during a crossfade, in the order settings list them. */
@@ -6563,6 +6669,7 @@ enum class PlayerRowButton {
     CAST,
     LIKE,
     DOWNLOAD,
+    ANIMATED_ARTWORK,
 }
 
 /** How many buttons the music player's action row shows at most, beside More. */
@@ -6817,6 +6924,7 @@ enum class GestureOverlayStyle {
     VERTICAL,
     HORIZONTAL,
     MINIMAL,
+    SLIM,
 }
 
 enum class ShortsPlayerUiMode {
@@ -6909,6 +7017,12 @@ enum class VideoCardStyle {
     FULL_WIDTH,
 }
 
+/** How big list-row thumbnails and Shorts are drawn; [SMALL] is about two thirds of [DEFAULT]. */
+enum class ThumbnailSize {
+    DEFAULT,
+    SMALL,
+}
+
 /** When the bottom bar names its tabs under their icons. */
 enum class NavBarLabels {
     ALWAYS,
@@ -6929,6 +7043,7 @@ data class NavBarLook(
     val iconPop: Boolean = false,
     val scroll: NavBarScroll = NavBarScroll.SHRINK,
     val miniBeside: Boolean = false,
+    val bounce: Boolean = false,
 )
 
 /** What scrolling does to the floating bar, when the bar reacts to scrolling at all. */

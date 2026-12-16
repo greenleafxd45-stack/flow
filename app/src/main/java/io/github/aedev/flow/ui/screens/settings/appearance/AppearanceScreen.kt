@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AppShortcut
 import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.EdgesensorHigh
 import androidx.compose.material.icons.outlined.FiberNew
 import androidx.compose.material.icons.outlined.Gradient
@@ -32,6 +33,7 @@ import io.github.aedev.flow.data.local.AppFontSelection
 import io.github.aedev.flow.data.local.HomeFeedColumns
 import io.github.aedev.flow.data.local.HomeViewMode
 import io.github.aedev.flow.data.local.LoadingAnimation
+import io.github.aedev.flow.data.local.ThumbnailSize
 import io.github.aedev.flow.data.local.VideoCardStyle
 import io.github.aedev.flow.platform.AppUiMode
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
@@ -51,6 +53,7 @@ import io.github.aedev.flow.ui.theme.AppFont
 import io.github.aedev.flow.ui.theme.GridItemSize
 import io.github.aedev.flow.ui.theme.ThemeCatalog
 import io.github.aedev.flow.ui.theme.ThemeMode
+import io.github.aedev.flow.ui.utils.backdropBlurSupported
 import kotlinx.coroutines.launch
 
 /** Everything about how Flow looks: theme, icon, layout, and the sub-pages for finer control. */
@@ -73,10 +76,12 @@ internal fun AppearanceScreen(
     val gridItemSize by viewModel.gridItemSize.collectAsStateWithLifecycle()
     val libraryPreviews by viewModel.libraryPreviews.collectAsStateWithLifecycle()
     val separatePlaylists by viewModel.separatePlaylists.collectAsStateWithLifecycle()
+    val playlistCards by viewModel.playlistCards.collectAsStateWithLifecycle()
     val appLogo by viewModel.appLogo.collectAsStateWithLifecycle()
     val topBarProfile by viewModel.topBarProfile.collectAsStateWithLifecycle()
     val topBarHideOnScroll by viewModel.topBarHideOnScroll.collectAsStateWithLifecycle()
     val videoCardStyle by viewModel.videoCardStyle.collectAsStateWithLifecycle()
+    val thumbnailSize by viewModel.thumbnailSize.collectAsStateWithLifecycle()
     val groupBadges by viewModel.groupBadges.collectAsStateWithLifecycle()
     val cardLikeButtons by viewModel.cardLikeButtons.collectAsStateWithLifecycle()
     val cardMarkWatched by viewModel.cardMarkWatched.collectAsStateWithLifecycle()
@@ -123,6 +128,11 @@ internal fun AppearanceScreen(
         listOf(
             FlowToggleOption(VideoCardStyle.ROUNDED, stringResource(R.string.settings_video_card_style_rounded)),
             FlowToggleOption(VideoCardStyle.FULL_WIDTH, stringResource(R.string.settings_video_card_style_full_width)),
+        )
+    val thumbnailSizeOptions =
+        listOf(
+            FlowToggleOption(ThumbnailSize.DEFAULT, stringResource(R.string.settings_thumbnail_size_default)),
+            FlowToggleOption(ThumbnailSize.SMALL, stringResource(R.string.settings_thumbnail_size_small)),
         )
     val artworkOptions =
         listOf(
@@ -173,6 +183,9 @@ internal fun AppearanceScreen(
                 val animation by viewModel.loadingAnimation.collectAsStateWithLifecycle()
                 stringResource(loadingAnimationLabel(animation))
             }
+            if (backdropBlurSupported) {
+                switch(AppearanceIndex.barBlur, viewModel.barBlur, viewModel::setBarBlur, icon = Icons.Outlined.BlurOn)
+            }
             switch(
                 AppearanceIndex.marquee,
                 viewModel.marqueeEnabled,
@@ -214,6 +227,7 @@ internal fun AppearanceScreen(
             toggleGroup(AppearanceIndex.musicArtworkSize, artworkOptions, gridItemSize, viewModel::setGridItemSize)
             switch(AppearanceIndex.libraryPreviews, libraryPreviews, viewModel::setLibraryPreviews)
             switch(AppearanceIndex.separatePlaylists, separatePlaylists, viewModel::setSeparatePlaylists)
+            switch(AppearanceIndex.playlistCards, playlistCards, viewModel::setPlaylistCards)
             switch(AppearanceIndex.appLogo, appLogo, viewModel::setAppLogo)
             switch(AppearanceIndex.topBarProfile, topBarProfile, viewModel::setTopBarProfile)
             switch(
@@ -222,6 +236,7 @@ internal fun AppearanceScreen(
                 viewModel::setSettingsInProfileMenu,
                 enabled = topBarProfile,
             )
+            switch(AppearanceIndex.topBarNotifications, viewModel.topBarNotifications, viewModel::setTopBarNotifications)
             switch(AppearanceIndex.topBarHideOnScroll, topBarHideOnScroll, viewModel::setTopBarHideOnScroll)
             toggleGroup(AppearanceIndex.videoCardStyle, cardStyleOptions, videoCardStyle, viewModel::setVideoCardStyle)
             switch(AppearanceIndex.groupBadges, groupBadges, viewModel::setGroupBadges)
@@ -230,6 +245,7 @@ internal fun AppearanceScreen(
             switch(AppearanceIndex.cardLikeButtons, cardLikeButtons, viewModel::setCardLikeButtons)
             switch(AppearanceIndex.cardWatchProgress, viewModel.cardWatchProgress, viewModel::setCardWatchProgress)
             switch(AppearanceIndex.cardMarkWatched, cardMarkWatched, viewModel::setCardMarkWatched)
+            toggleGroup(AppearanceIndex.thumbnailSize, thumbnailSizeOptions, thumbnailSize, viewModel::setThumbnailSize)
         }
         group(key = "appearance.more", header = R.string.settings_section_more) {
             listOf(

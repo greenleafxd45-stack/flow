@@ -61,7 +61,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 2100
-        versionName = "3.0.5-custom9"
+        versionName = "3.0.5-star"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")

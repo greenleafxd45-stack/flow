@@ -208,7 +208,6 @@ internal fun FlowRoot(
                                 )
                             }
                             if (showLock) AppLockScreen(appLock)
-                            IntroVideoOverlay(enabled = !isInPip)
                         }
                     }
                 }

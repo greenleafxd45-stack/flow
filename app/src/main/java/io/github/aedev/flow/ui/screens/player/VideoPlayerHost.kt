@@ -200,6 +200,7 @@ fun VideoPlayerHost(
         playerSheetState = playerSheetState,
         uiState = playerUiState,
         viewModel = playerViewModel,
+        isInPipMode = localIsInPipMode,
         onMinimize = onMinimize,
     )
 
@@ -309,7 +310,7 @@ fun VideoPlayerHost(
 
     // ===== UI =====
     val floatingSponsorSkipBottomPadding =
-        if (screenState.isFullscreen) {
+        if (fullscreenShown) {
             maxOf(sponsorSkipBottomInset + 128.dp, 136.dp)
         } else {
             56.dp
@@ -468,7 +469,8 @@ fun VideoPlayerHost(
                 sponsorSegments = sponsorSegments,
                 expandedPlayerBottomPx = expandedPlayerBottomPx,
                 playerWidth = sidePanelState.playerWidth,
-                expandedSurfacesPlaced = expandedSurfacesPlaced,
+                fullscreenShown = fullscreenShown,
+                collapseFraction = { playerSheetState.fraction },
                 style = prefs.sbSkipButtonStyle,
                 bottomPadding = floatingSponsorSkipBottomPadding,
             )

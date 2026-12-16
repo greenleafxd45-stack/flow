@@ -46,4 +46,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=$(ls app/build/outputs/apk/github/release/*arm64-v8a*release*.apk | head -1)
-          gh release create "build-${{ github.run_number }}" "$APK" --title "Flow custom build ${{ github.run_number }}" --notes "Release APK (arm64)" --repo "${{ github.repository }}"
+          cp "$APK" star.apk
+          gh release create "star-${{ github.run_number }}" star.apk --title "Star ${{ github.run_number }}" --notes "Star: release APK (arm64)" --repo "${{ github.repository }}"

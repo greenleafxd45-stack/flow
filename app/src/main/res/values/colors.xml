@@ -30,8 +30,6 @@
     <color name="icon_bg_raven">#FF0101</color>
     <color name="icon_bg_dawn">#FEFEF2</color>
     <color name="icon_bg_warrior">#C3B9AD</color>
-    <color name="icon_bg_sunburst">#FFFFFF</color>
-    <color name="icon_bg_rose">#E6E7D7</color>
     <color name="splash_background">#FFFFFF</color>
     <color name="splash_background_light">#FFFFFF</color>
     <color name="splash_background_dark">#0F0F0F</color>

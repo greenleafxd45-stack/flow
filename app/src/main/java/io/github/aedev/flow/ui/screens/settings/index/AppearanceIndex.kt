@@ -67,6 +67,15 @@ internal object AppearanceIndex {
             section = R.string.settings_section_layout,
             destination = page,
         )
+    val playlistCards =
+        SettingEntry(
+            key = "appearance.playlist_cards",
+            title = R.string.settings_playlist_cards_title,
+            summary = R.string.settings_playlist_cards_summary,
+            keywords = R.string.settings_playlist_cards_keywords,
+            section = R.string.settings_section_layout,
+            destination = page,
+        )
     val appLogo =
         SettingEntry(
             key = "appearance.app_logo",
@@ -116,6 +125,16 @@ internal object AppearanceIndex {
             destination = page,
             availability = SettingAvailability.NotOnTv,
         )
+    val topBarNotifications =
+        SettingEntry(
+            key = "appearance.top_bar_notifications",
+            title = R.string.settings_top_bar_notifications_title,
+            summary = R.string.settings_top_bar_notifications_summary,
+            keywords = R.string.settings_top_bar_notifications_keywords,
+            section = R.string.settings_section_layout,
+            destination = page,
+            availability = SettingAvailability.NotOnTv,
+        )
     val groupBadges =
         SettingEntry(
             key = "appearance.group_badges",
@@ -140,6 +159,16 @@ internal object AppearanceIndex {
             section = R.string.settings_section_video_cards,
             destination = page,
         )
+    val thumbnailSize =
+        SettingEntry(
+            key = "appearance.thumbnail_size",
+            title = R.string.settings_thumbnail_size_title,
+            summary = R.string.settings_thumbnail_size_summary,
+            keywords = R.string.settings_thumbnail_size_keywords,
+            section = R.string.settings_section_video_cards,
+            destination = page,
+            availability = SettingAvailability.NotOnTv,
+        )
     val cardMarkWatched =
         SettingEntry(
             key = "appearance.card_mark_watched",
@@ -149,6 +178,16 @@ internal object AppearanceIndex {
             destination = page,
         )
 
+    val barBlur =
+        SettingEntry(
+            key = "appearance.bar_blur",
+            title = R.string.settings_bar_blur_title,
+            summary = R.string.settings_bar_blur_summary,
+            keywords = R.string.settings_bar_blur_keywords,
+            section = R.string.settings_section_style,
+            destination = page,
+            availability = SettingAvailability.MinSdk(android.os.Build.VERSION_CODES.S),
+        )
     val skeletonGradient =
         SettingEntry(
             key = "appearance.skeleton_gradient",
@@ -227,6 +266,7 @@ internal object AppearanceIndex {
             interfaceMode,
             skeletonGradient,
             loadingAnimation,
+            barBlur,
             marquee,
             classicLoadingIndicator,
             haptics,
@@ -238,15 +278,18 @@ internal object AppearanceIndex {
             musicArtworkSize,
             libraryPreviews,
             separatePlaylists,
+            playlistCards,
             appLogo,
             topBarProfile,
             settingsInProfileMenu,
+            topBarNotifications,
             topBarHideOnScroll,
             videoCardStyle,
             groupBadges,
             cardLikeButtons,
             cardWatchProgress,
             cardMarkWatched,
+            thumbnailSize,
         )
 }
 
@@ -347,7 +390,15 @@ internal object NavigationBarIndex {
             keywords = R.string.settings_keywords_nav_style,
             section = R.string.settings_section_style,
             destination = page,
-            revealVia = style.key,
+        )
+    val bouncyPill =
+        SettingEntry(
+            key = "navigation_bar.bouncy_pill",
+            title = R.string.settings_nav_bouncy_pill_title,
+            summary = R.string.settings_nav_bouncy_pill_summary,
+            keywords = R.string.settings_keywords_nav_style,
+            section = R.string.settings_section_style,
+            destination = page,
         )
     val iconPop =
         SettingEntry(
@@ -384,6 +435,7 @@ internal object NavigationBarIndex {
             scroll,
             miniBeside,
             scrub,
+            bouncyPill,
             iconPop,
             home,
             shorts,

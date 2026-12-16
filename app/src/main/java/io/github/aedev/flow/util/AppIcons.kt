@@ -49,8 +49,6 @@ object AppIcons {
             LauncherIcon(".IconRaven", R.string.icon_name_raven, R.mipmap.ic_launcher_raven),
             LauncherIcon(".IconDawn", R.string.icon_name_dawn, R.mipmap.ic_launcher_dawn),
             LauncherIcon(".IconWarrior", R.string.icon_name_warrior, R.mipmap.ic_launcher_warrior),
-            LauncherIcon(".IconSunburst", R.string.icon_name_sunburst, R.mipmap.ic_launcher_sunburst),
-            LauncherIcon(".IconRose", R.string.icon_name_rose, R.mipmap.ic_launcher_rose),
         )
 
     val ALL_SUFFIXES: List<String> = ALL.map { it.suffix }
