@@ -948,7 +948,7 @@ class EnhancedPlayerManager private constructor() {
             player?.let { built ->
                 VideoFilterController(built, VideoFilterStore.get(context), scope) {
                     reloadCurrentStream(null, "video-filters")
-                }
+                }.also { controller -> videoOutputSize?.let { controller.onOutputSize(it.width, it.height) } }
             }
 
         // Apply initial loop preference + restore remembered playback speed
@@ -3082,7 +3082,10 @@ class EnhancedPlayerManager private constructor() {
         width: Int,
         height: Int,
     ) {
-        if (width > 0 && height > 0) videoOutputSize = Size(width, height)
+        if (width > 0 && height > 0) {
+            videoOutputSize = Size(width, height)
+            videoFilters?.onOutputSize(width, height)
+        }
         sendVideoOutputSize()
     }
 
@@ -3090,6 +3093,7 @@ class EnhancedPlayerManager private constructor() {
         // Never "unknown": a 1 x 1 stand-in lasts only until the surface reports its real size a moment later.
         val size = videoOutputSize ?: Size(1, 1)
         val current = player ?: return
+        Log.w("VideoOutputSize", "Sending output size ${size.width}x${size.height} to the video renderer")
         for (index in 0 until current.rendererCount) {
             if (current.getRendererType(index) == C.TRACK_TYPE_VIDEO) {
                 current

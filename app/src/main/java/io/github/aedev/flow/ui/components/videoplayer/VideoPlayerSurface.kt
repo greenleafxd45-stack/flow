@@ -173,10 +173,19 @@ fun VideoPlayerSurface(
                 }
             }
 
+        // Going fullscreen or rotating resizes the view; the picture filters must draw at exactly the view's size.
+        val layoutListener =
+            android.view.View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                manager.setVideoOutputSize(view.width, view.height)
+            }
+        surfaceView.addOnLayoutChangeListener(layoutListener)
+
         surfaceView.holder.addCallback(callback)
         attachIfValid(surfaceView.holder)
+        manager.setVideoOutputSize(surfaceView.width, surfaceView.height)
 
         onDispose {
+            surfaceView.removeOnLayoutChangeListener(layoutListener)
             surfaceView.holder.removeCallback(callback)
             attachedHolder?.let(manager::detachVideoSurface)
         }

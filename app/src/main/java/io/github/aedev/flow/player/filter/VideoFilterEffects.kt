@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.ColorLut
 import androidx.media3.effect.ConvolutionFunction1D
 import androidx.media3.effect.GlShaderProgram
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.SeparableConvolution
 import kotlin.math.abs
@@ -38,8 +39,30 @@ internal class VideoFilterPipeline(
 ) {
     private val lut = LiveColorLut(params)
     private val sharpen = Sharpen(params)
+    private var downscale: Presentation? = null
+    private var downscaleHeight = 0
 
-    fun effects(withSharpen: Boolean): List<Effect> = if (withSharpen) listOf(lut, sharpen) else listOf(lut)
+    /**
+     * The effects in order. [processHeight] above zero first shrinks the frame to that height, so the colour and
+     * sharpening passes run at the size the screen can show instead of at the video's full size.
+     */
+    fun effects(
+        withSharpen: Boolean,
+        processHeight: Int,
+    ): List<Effect> =
+        buildList<Effect> {
+            if (processHeight > 0) add(downscaleTo(processHeight))
+            add(lut)
+            if (withSharpen) add(sharpen)
+        }
+
+    private fun downscaleTo(height: Int): Presentation {
+        downscale?.takeIf { downscaleHeight == height }?.let { return it }
+        return Presentation.createForHeight(height).also {
+            downscale = it
+            downscaleHeight = height
+        }
+    }
 }
 
 private const val LUT_SIZE = 33
