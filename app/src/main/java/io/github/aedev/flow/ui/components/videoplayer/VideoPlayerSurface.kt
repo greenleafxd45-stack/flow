@@ -160,6 +160,7 @@ fun VideoPlayerSurface(
                     width: Int,
                     height: Int,
                 ) {
+                    manager.setVideoOutputSize(width, height)
                     attachIfValid(holder)
                 }
 

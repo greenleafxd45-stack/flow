@@ -22,6 +22,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.util.Size
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
@@ -628,6 +630,9 @@ class EnhancedPlayerManager private constructor() {
     private var cacheManager: PlayerCacheManager? = null
     private var diskReadAhead: DiskReadAhead? = null
     private var videoFilters: VideoFilterController? = null
+
+    /** The size of the surface the video is drawn on; Media3's effect pipeline needs it when the surface is attached by hand. */
+    private var videoOutputSize: Size? = null
     private var qualityManager: QualityManager? = null
     private var surfaceManager: SurfaceManager? = null
 
@@ -933,6 +938,8 @@ class EnhancedPlayerManager private constructor() {
         }
 
         audioFeaturesManager?.setPlayer(player!!)
+
+        sendVideoOutputSize()
 
         // Picture filters: effects must be set before the first prepare, so this runs right after creation.
         videoFilters?.release()
@@ -3064,6 +3071,34 @@ class EnhancedPlayerManager private constructor() {
     }
 
     fun getPlayer(): ExoPlayer? = player
+
+    /**
+     * Tells the video renderer how big the surface is. Flow attaches the surface itself instead of letting
+     * the player view do it, so Media3 is never told, and with picture filters on it would draw the video at
+     * its own size inside the screen. Call it whenever the surface changes size, such as going fullscreen.
+     */
+    fun setVideoOutputSize(
+        width: Int,
+        height: Int,
+    ) {
+        if (width <= 0 || height <= 0) return
+        videoOutputSize = Size(width, height)
+        sendVideoOutputSize()
+    }
+
+    private fun sendVideoOutputSize() {
+        val size = videoOutputSize ?: return
+        val current = player ?: return
+        for (index in 0 until current.rendererCount) {
+            if (current.getRendererType(index) == C.TRACK_TYPE_VIDEO) {
+                current
+                    .createMessage(current.getRenderer(index))
+                    .setType(Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION)
+                    .setPayload(size)
+                    .send()
+            }
+        }
+    }
 
     internal fun statsReadings(): PlayerStatsReadings =
         PlayerStatsReadings(

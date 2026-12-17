@@ -1,6 +1,19 @@
 package io.github.aedev.flow.ui.components.videoplayer.settings
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +53,8 @@ internal fun PlayerSettingsFiltersPage() {
     val context = LocalContext.current
     val store = remember(context) { VideoFilterStore.get(context) }
     val settings by store.state.collectAsStateWithLifecycle()
+    val presets by store.presets.collectAsStateWithLifecycle()
+    var naming by rememberSaveable { mutableStateOf(false) }
     fun change(edit: VideoFilterSettings.() -> VideoFilterSettings) = store.update { it.edit().copy(enabled = true) }
 
     Column {
@@ -51,6 +66,32 @@ internal fun PlayerSettingsFiltersPage() {
                 onCheckedChange = { on -> store.update { it.copy(enabled = on) } },
                 shape = flowRowGroupShape(0, 1),
             )
+        }
+
+        FlowSectionHeader(stringResource(R.string.filter_section_presets))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = PagePadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AssistChip(
+                onClick = { naming = true },
+                label = { Text(stringResource(R.string.filter_preset_save)) },
+                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+            presets.forEach { preset ->
+                InputChip(
+                    selected = settings.enabled && settings.copy(enabled = false) == preset.settings,
+                    onClick = { store.update { preset.settings.copy(enabled = true) } },
+                    label = { Text(preset.name) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.filter_preset_delete, preset.name),
+                            modifier = Modifier.size(18.dp).clickable { store.deletePreset(preset.name) },
+                        )
+                    },
+                )
+            }
         }
 
         FlowSectionHeader(stringResource(R.string.filter_section_picture))
@@ -111,7 +152,42 @@ internal fun PlayerSettingsFiltersPage() {
             Text(stringResource(R.string.filter_reset))
         }
     }
+
+    if (naming) {
+        SavePresetDialog(
+            onSave = { name ->
+                store.savePreset(name, settings)
+                naming = false
+            },
+            onDismiss = { naming = false },
+        )
+    }
 }
+
+@Composable
+private fun SavePresetDialog(
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.filter_preset_save)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(PRESET_NAME_MAX) },
+                label = { Text(stringResource(R.string.filter_preset_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private const val PRESET_NAME_MAX = 24
 
 @Composable
 private fun FilterSlider(

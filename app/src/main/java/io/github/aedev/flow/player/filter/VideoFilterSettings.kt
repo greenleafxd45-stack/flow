@@ -13,6 +13,12 @@ enum class VideoGrade {
     SUNSET,
 }
 
+/** A look the viewer saved under a name; applying it sets every slider and the grade at once. */
+data class VideoFilterPreset(
+    val name: String,
+    val settings: VideoFilterSettings,
+)
+
 /**
  * Every picture adjustment the player can apply while a video plays. Ranges are what the sliders move over;
  * the neutral value of each leaves the video untouched.

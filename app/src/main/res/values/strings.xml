@@ -3909,6 +3909,10 @@
     <string name="filter_grade_sepia">Sepia</string>
     <string name="filter_grade_sunset">Sunset</string>
     <string name="filter_reset">Reset all filters</string>
+    <string name="filter_section_presets">My presets</string>
+    <string name="filter_preset_save">Save current look</string>
+    <string name="filter_preset_name">Preset name</string>
+    <string name="filter_preset_delete">Delete preset %1$s</string>
     <string name="pulse_title">Pulse algorithm</string>
     <string name="pulse_summary">Orders Home from what you open, how long you stay, how fast you like and which channels you return to. Its videos are colored.</string>
     <string name="pulse_reason_interest">Pulse · matches your interests</string>
