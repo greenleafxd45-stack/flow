@@ -26,136 +26,44 @@ internal class LiveFilterParams {
 }
 
 /**
- * The three effects Media3 draws over each frame, created once and kept for the life of the player:
- *  1. a colour matrix for hue, saturation, temperature, tint, contrast and brightness,
- *  2. a lookup table for gamma and the colour-grade look,
- *  3. a sharpening convolution, only in the list while sharpness is above zero.
- * Each one reads [LiveFilterParams] per frame, so the list only changes when sharpness is switched on or off.
+ * The effects Media3 draws over each frame, created once and kept for the life of the player:
+ *  1. one lookup table that holds every colour change (brightness, contrast, saturation, hue, temperature, tint,
+ *     gamma and the colour-grade look), so the colour work costs a single pass over the frame,
+ *  2. a sharpening convolution, only in the list while sharpness is above zero.
+ * Both read [LiveFilterParams] per frame, so the list only changes when sharpness is switched on or off.
  */
 @OptIn(UnstableApi::class)
 internal class VideoFilterPipeline(
     params: LiveFilterParams,
 ) {
-    private val color = ColorAdjustment(params)
     private val lut = LiveColorLut(params)
     private val sharpen = Sharpen(params)
 
-    fun effects(withSharpen: Boolean): List<Effect> = if (withSharpen) listOf(color, lut, sharpen) else listOf(color, lut)
+    fun effects(withSharpen: Boolean): List<Effect> = if (withSharpen) listOf(lut, sharpen) else listOf(lut)
 }
 
-/** Hue, saturation, temperature, tint, contrast and brightness as a single 4x4 colour matrix, read per frame. */
-@OptIn(UnstableApi::class)
-internal class ColorAdjustment(
-    private val params: LiveFilterParams,
-) : RgbMatrix {
-    private var builtFor: VideoFilterSettings? = null
-    private var matrix = FloatArray(16)
+private const val LUT_SIZE = 33
+private const val GAMMA_STEPS = 1024
 
-    override fun getMatrix(
-        presentationTimeUs: Long,
-        useHdr: Boolean,
-    ): FloatArray {
-        val s = params.settings
-        if (s != builtFor) {
-            matrix = compose(s.brightness, s.contrast, s.saturation, s.hue, s.temperature, s.tint)
-            builtFor = s
-        }
-        return matrix
-    }
-
-    private companion object {
-        const val LUMA_R = 0.2126
-        const val LUMA_G = 0.7152
-        const val LUMA_B = 0.0722
-
-        fun compose(
-            brightness: Float,
-            contrast: Float,
-            saturation: Float,
-            hue: Float,
-            temperature: Float,
-            tint: Float,
-        ): FloatArray {
-            var a = identity()
-            fun then(next: Array<DoubleArray>) {
-                a = multiply(next, a)
-            }
-            if (hue != 0f) then(hueRotation(Math.toRadians(hue.toDouble())))
-            if (saturation != 0f) then(saturationMatrix(1.0 + saturation))
-            if (temperature != 0f || tint != 0f) {
-                then(
-                    diagonal(
-                        1.0 + 0.25 * temperature + 0.08 * tint,
-                        1.0 - 0.20 * tint,
-                        1.0 - 0.25 * temperature + 0.08 * tint,
-                    ),
-                )
-            }
-            // Contrast pivots on mid grey: out = factor * in + 0.5 * (1 - factor).
-            val factor = (1.0 + contrast) / (1.0001 - contrast)
-            then(diagonal(factor, factor, factor))
-            val offset = 0.5 * (1.0 - factor) + 0.5 * brightness
-            // Column-major 4x4, applied to (r, g, b, 1); alpha passes through.
-            val out = FloatArray(16)
-            for (row in 0..2) {
-                for (col in 0..2) out[col * 4 + row] = a[row][col].toFloat()
-                out[12 + row] = offset.toFloat()
-            }
-            out[15] = 1f
-            return out
-        }
-
-        fun identity(): Array<DoubleArray> = diagonal(1.0, 1.0, 1.0)
-
-        fun diagonal(
-            r: Double,
-            g: Double,
-            b: Double,
-        ): Array<DoubleArray> =
-            arrayOf(
-                doubleArrayOf(r, 0.0, 0.0),
-                doubleArrayOf(0.0, g, 0.0),
-                doubleArrayOf(0.0, 0.0, b),
-            )
-
-        fun multiply(
-            left: Array<DoubleArray>,
-            right: Array<DoubleArray>,
-        ): Array<DoubleArray> =
-            Array(3) { row -> DoubleArray(3) { col -> (0..2).sumOf { k -> left[row][k] * right[k][col] } } }
-
-        fun saturationMatrix(s: Double): Array<DoubleArray> =
-            arrayOf(
-                doubleArrayOf((1 - s) * LUMA_R + s, (1 - s) * LUMA_G, (1 - s) * LUMA_B),
-                doubleArrayOf((1 - s) * LUMA_R, (1 - s) * LUMA_G + s, (1 - s) * LUMA_B),
-                doubleArrayOf((1 - s) * LUMA_R, (1 - s) * LUMA_G, (1 - s) * LUMA_B + s),
-            )
-
-        /** The luminance-keeping hue rotation of the SVG/CSS filter spec. */
-        fun hueRotation(radians: Double): Array<DoubleArray> {
-            val c = cos(radians)
-            val s = sin(radians)
-            return arrayOf(
-                doubleArrayOf(0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928),
-                doubleArrayOf(0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283),
-                doubleArrayOf(0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072),
-            )
-        }
-    }
-}
-
-private const val LUT_SIZE = 25
-
+/** Everything the lookup table is built from; when any of it changes the table is rebuilt. */
 private data class LutKey(
+    val brightness: Float,
+    val contrast: Float,
+    val saturation: Float,
+    val hue: Float,
+    val temperature: Float,
+    val tint: Float,
     val gamma: Float,
     val grade: VideoGrade,
     val strength: Float,
 )
 
+private fun VideoFilterSettings.lutKey() =
+    LutKey(brightness, contrast, saturation, hue, temperature, tint, gamma, grade, gradeStrength)
+
 /**
- * A colour lookup table for gamma and the grade look whose texture is rebuilt on the GL thread the moment the
- * settings change, so moving the gamma slider or picking a look needs no pipeline rebuild. HDR video, which
- * Media3 can't run a lookup table on, passes through unchanged.
+ * A colour lookup table for every colour change, rebuilt on the GL thread the moment the settings change, so moving
+ * a slider needs no pipeline rebuild. HDR video, which Media3 can't run a lookup table on, passes through unchanged.
  */
 @OptIn(UnstableApi::class)
 private class LiveColorLut(
@@ -184,8 +92,7 @@ private class LiveColorLut(
         if (useHdr) PassThrough.toGlShaderProgram(context, true) else super<ColorLut>.toGlShaderProgram(context, false)
 
     private fun refresh() {
-        val s = params.settings
-        val key = LutKey(s.gamma, s.grade, s.gradeStrength)
+        val key = params.settings.lutKey()
         if (key == builtFor && textureId != NO_TEXTURE) return
         val bitmap = buildBitmap(key)
         val fresh = GlUtil.createTexture(bitmap)
@@ -196,17 +103,25 @@ private class LiveColorLut(
     }
 
     private fun buildBitmap(key: LutKey): Bitmap {
-        val last = (LUT_SIZE - 1).toDouble()
+        val matrix = colorMatrix(key.brightness, key.contrast, key.saturation, key.hue, key.temperature, key.tint)
         val inverse = 1.0 / key.gamma
-        val curve = DoubleArray(LUT_SIZE) { (it / last).pow(inverse) }
+        val gammaCurve = DoubleArray(GAMMA_STEPS + 1) { (it.toDouble() / GAMMA_STEPS).pow(inverse) }
+        val last = (LUT_SIZE - 1).toDouble()
         val colors = IntArray(LUT_SIZE * LUT_SIZE * LUT_SIZE)
         val graded = DoubleArray(3)
         for (r in 0 until LUT_SIZE) {
             for (g in 0 until LUT_SIZE) {
                 for (b in 0 until LUT_SIZE) {
-                    val cr = curve[r]
-                    val cg = curve[g]
-                    val cb = curve[b]
+                    val ir = r / last
+                    val ig = g / last
+                    val ib = b / last
+                    // Colour matrix, then gamma, then the grade look: the order the separate passes used to run in.
+                    val mr = (matrix[0] * ir + matrix[4] * ig + matrix[8] * ib + matrix[12]).coerceIn(0.0, 1.0)
+                    val mg = (matrix[1] * ir + matrix[5] * ig + matrix[9] * ib + matrix[13]).coerceIn(0.0, 1.0)
+                    val mb = (matrix[2] * ir + matrix[6] * ig + matrix[10] * ib + matrix[14]).coerceIn(0.0, 1.0)
+                    val cr = gammaCurve[(mr * GAMMA_STEPS + 0.5).toInt()]
+                    val cg = gammaCurve[(mg * GAMMA_STEPS + 0.5).toInt()]
+                    val cb = gammaCurve[(mb * GAMMA_STEPS + 0.5).toInt()]
                     gradeColor(key.grade, cr, cg, cb, graded)
                     val or = cr + (graded[0] - cr) * key.strength
                     val og = cg + (graded[1] - cg) * key.strength
@@ -230,6 +145,84 @@ private class LiveColorLut(
     private companion object {
         const val NO_TEXTURE = -1
     }
+}
+
+private const val LUMA_R = 0.2126
+private const val LUMA_G = 0.7152
+private const val LUMA_B = 0.0722
+
+/**
+ * Hue, saturation, temperature, tint, contrast and brightness as a column-major 4x4 matrix over (r, g, b, 1):
+ * out = matrix[0..2] * r + matrix[4..6] * g + matrix[8..10] * b + matrix[12..14].
+ */
+private fun colorMatrix(
+    brightness: Float,
+    contrast: Float,
+    saturation: Float,
+    hue: Float,
+    temperature: Float,
+    tint: Float,
+): DoubleArray {
+    var a = diagonal(1.0, 1.0, 1.0)
+    fun then(next: Array<DoubleArray>) {
+        a = multiply(next, a)
+    }
+    if (hue != 0f) then(hueRotation(Math.toRadians(hue.toDouble())))
+    if (saturation != 0f) then(saturationMatrix(1.0 + saturation))
+    if (temperature != 0f || tint != 0f) {
+        then(
+            diagonal(
+                1.0 + 0.25 * temperature + 0.08 * tint,
+                1.0 - 0.20 * tint,
+                1.0 - 0.25 * temperature + 0.08 * tint,
+            ),
+        )
+    }
+    // Contrast pivots on mid grey: out = factor * in + 0.5 * (1 - factor).
+    val factor = (1.0 + contrast) / (1.0001 - contrast)
+    then(diagonal(factor, factor, factor))
+    val offset = 0.5 * (1.0 - factor) + 0.5 * brightness
+    val out = DoubleArray(16)
+    for (row in 0..2) {
+        for (col in 0..2) out[col * 4 + row] = a[row][col]
+        out[12 + row] = offset
+    }
+    out[15] = 1.0
+    return out
+}
+
+private fun diagonal(
+    r: Double,
+    g: Double,
+    b: Double,
+): Array<DoubleArray> =
+    arrayOf(
+        doubleArrayOf(r, 0.0, 0.0),
+        doubleArrayOf(0.0, g, 0.0),
+        doubleArrayOf(0.0, 0.0, b),
+    )
+
+private fun multiply(
+    left: Array<DoubleArray>,
+    right: Array<DoubleArray>,
+): Array<DoubleArray> = Array(3) { row -> DoubleArray(3) { col -> (0..2).sumOf { k -> left[row][k] * right[k][col] } } }
+
+private fun saturationMatrix(s: Double): Array<DoubleArray> =
+    arrayOf(
+        doubleArrayOf((1 - s) * LUMA_R + s, (1 - s) * LUMA_G, (1 - s) * LUMA_B),
+        doubleArrayOf((1 - s) * LUMA_R, (1 - s) * LUMA_G + s, (1 - s) * LUMA_B),
+        doubleArrayOf((1 - s) * LUMA_R, (1 - s) * LUMA_G, (1 - s) * LUMA_B + s),
+    )
+
+/** The luminance-keeping hue rotation of the SVG/CSS filter spec. */
+private fun hueRotation(radians: Double): Array<DoubleArray> {
+    val c = cos(radians)
+    val s = sin(radians)
+    return arrayOf(
+        doubleArrayOf(0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928),
+        doubleArrayOf(0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283),
+        doubleArrayOf(0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072),
+    )
 }
 
 private fun to8(value: Double): Int = (value.coerceIn(0.0, 1.0) * 255.0 + 0.5).toInt()

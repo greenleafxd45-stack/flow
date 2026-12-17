@@ -728,6 +728,7 @@ class EnhancedPlayerManager private constructor() {
 
         // Initialize surface manager
         surfaceManager = SurfaceManager()
+        surfaceManager?.onVideoSurfaceSet = { width, height -> setVideoOutputSize(width, height) }
 
         // Initialize sponsor block handler
         sponsorBlockHandler = SponsorBlockHandler(scope)
@@ -3081,13 +3082,13 @@ class EnhancedPlayerManager private constructor() {
         width: Int,
         height: Int,
     ) {
-        if (width <= 0 || height <= 0) return
-        videoOutputSize = Size(width, height)
+        if (width > 0 && height > 0) videoOutputSize = Size(width, height)
         sendVideoOutputSize()
     }
 
     private fun sendVideoOutputSize() {
-        val size = videoOutputSize ?: return
+        // Never "unknown": a 1 x 1 stand-in lasts only until the surface reports its real size a moment later.
+        val size = videoOutputSize ?: Size(1, 1)
         val current = player ?: return
         for (index in 0 until current.rendererCount) {
             if (current.getRendererType(index) == C.TRACK_TYPE_VIDEO) {

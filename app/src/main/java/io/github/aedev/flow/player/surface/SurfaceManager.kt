@@ -26,6 +26,18 @@ class SurfaceManager {
     private val surfaceReadyFlow = MutableStateFlow(false)
 
     /**
+     * Called right after every setVideoSurface. ExoPlayer resets the video renderer's output size to "unknown" each
+     * time a surface is set, which crashes the picture-filter pipeline, so the owner must put the real size back.
+     * The size is 0 x 0 when it isn't known, as for the placeholder surface.
+     */
+    var onVideoSurfaceSet: ((width: Int, height: Int) -> Unit)? = null
+
+    private fun notifyVideoSurfaceSet(holder: SurfaceHolder?) {
+        val frame = runCatching { holder?.surfaceFrame }.getOrNull()
+        onVideoSurfaceSet?.invoke(frame?.width() ?: 0, frame?.height() ?: 0)
+    }
+
+    /**
      * Get the current surface holder.
      */
     fun getSurfaceHolder(): SurfaceHolder? = surfaceHolder
@@ -74,6 +86,7 @@ class SurfaceManager {
                 }
                 Log.d(TAG, "Attempting to attach surface ${surface.hashCode()} to player (forceAttach=$forceAttach)")
                 player.setVideoSurface(surface)
+                notifyVideoSurfaceSet(holder)
                 // The codec may still be drawing into the placeholder until setVideoSurface
                 // returns; releasing it earlier abandons its buffer queue and kills the codec.
                 releasePlaceholder()
@@ -124,6 +137,7 @@ class SurfaceManager {
 
                     placeholderSurface?.let {
                         player.setVideoSurface(it)
+                        notifyVideoSurfaceSet(null)
                         Log.d(TAG, "Attached placeholder surface (surface detached temporarily)")
                     } ?: run {
                         player.clearVideoSurface()
@@ -152,6 +166,7 @@ class SurfaceManager {
                 val surface = holder.surface
                 if (surface != null && surface.isValid) {
                     player?.setVideoSurface(surface)
+                    if (player != null) notifyVideoSurfaceSet(holder)
                     if (player != null) releasePlaceholder()
                     Log.d(TAG, "Reattached preserved surface ${surface.hashCode()}")
                     setSurfaceReady(true)
