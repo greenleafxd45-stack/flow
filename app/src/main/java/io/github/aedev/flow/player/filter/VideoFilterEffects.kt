@@ -1,71 +1,67 @@
 package io.github.aedev.flow.player.filter
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
+import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.ColorLut
 import androidx.media3.effect.ConvolutionFunction1D
-import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.SeparableConvolution
-import androidx.media3.effect.SingleColorLut
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Turns [VideoFilterSettings] into the effects Media3 draws over each frame:
- *  1. one colour matrix for hue, saturation, temperature, tint, contrast and brightness,
- *  2. one lookup table for gamma and the colour-grade look,
- *  3. a sharpening convolution.
- * A step that would change nothing is left out, so neutral settings give an empty list.
+ * The filter values the effects read on every frame. Changing [settings] changes the picture on the next frame
+ * without touching the video pipeline, which is what keeps dragging a slider smooth.
  */
-@OptIn(UnstableApi::class)
-internal object VideoFilterEffects {
-    fun build(settings: VideoFilterSettings): List<Effect> {
-        if (!settings.enabled || settings.isNeutral) return emptyList()
-        val effects = ArrayList<Effect>(3)
-        if (settings.needsMatrix()) {
-            effects += ColorAdjustment(
-                settings.brightness,
-                settings.contrast,
-                settings.saturation,
-                settings.hue,
-                settings.temperature,
-                settings.tint,
-            )
-        }
-        if (settings.gamma != 1f || settings.grade != VideoGrade.NONE) {
-            effects += SdrOnlyLut(buildLut(settings.gamma, settings.grade, settings.gradeStrength))
-        }
-        if (settings.sharpness > MIN_SHARPNESS) effects += Sharpen(settings.sharpness)
-        return effects
-    }
-
-    private fun VideoFilterSettings.needsMatrix(): Boolean =
-        brightness != 0f || contrast != 0f || saturation != 0f || hue != 0f || temperature != 0f || tint != 0f
-
-    private const val MIN_SHARPNESS = 0.01f
+internal class LiveFilterParams {
+    @Volatile
+    var settings: VideoFilterSettings = VideoFilterSettings()
 }
 
-/** Hue, saturation, temperature, tint, contrast and brightness as a single 4x4 colour matrix. */
+/**
+ * The three effects Media3 draws over each frame, created once and kept for the life of the player:
+ *  1. a colour matrix for hue, saturation, temperature, tint, contrast and brightness,
+ *  2. a lookup table for gamma and the colour-grade look,
+ *  3. a sharpening convolution, only in the list while sharpness is above zero.
+ * Each one reads [LiveFilterParams] per frame, so the list only changes when sharpness is switched on or off.
+ */
+@OptIn(UnstableApi::class)
+internal class VideoFilterPipeline(
+    params: LiveFilterParams,
+) {
+    private val color = ColorAdjustment(params)
+    private val lut = LiveColorLut(params)
+    private val sharpen = Sharpen(params)
+
+    fun effects(withSharpen: Boolean): List<Effect> = if (withSharpen) listOf(color, lut, sharpen) else listOf(color, lut)
+}
+
+/** Hue, saturation, temperature, tint, contrast and brightness as a single 4x4 colour matrix, read per frame. */
 @OptIn(UnstableApi::class)
 internal class ColorAdjustment(
-    brightness: Float,
-    contrast: Float,
-    saturation: Float,
-    hue: Float,
-    temperature: Float,
-    tint: Float,
+    private val params: LiveFilterParams,
 ) : RgbMatrix {
-    private val matrix = compose(brightness, contrast, saturation, hue, temperature, tint)
+    private var builtFor: VideoFilterSettings? = null
+    private var matrix = FloatArray(16)
 
     override fun getMatrix(
         presentationTimeUs: Long,
         useHdr: Boolean,
-    ): FloatArray = matrix
+    ): FloatArray {
+        val s = params.settings
+        if (s != builtFor) {
+            matrix = compose(s.brightness, s.contrast, s.saturation, s.hue, s.temperature, s.tint)
+            builtFor = s
+        }
+        return matrix
+    }
 
     private companion object {
         const val LUMA_R = 0.2126
@@ -148,15 +144,79 @@ internal class ColorAdjustment(
     }
 }
 
-/** A lookup table that Media3 refuses to build for HDR video; there it passes the frame through unchanged. */
+private const val LUT_SIZE = 25
+
+private data class LutKey(
+    val gamma: Float,
+    val grade: VideoGrade,
+    val strength: Float,
+)
+
+/**
+ * A colour lookup table for gamma and the grade look whose texture is rebuilt on the GL thread the moment the
+ * settings change, so moving the gamma slider or picking a look needs no pipeline rebuild. HDR video, which
+ * Media3 can't run a lookup table on, passes through unchanged.
+ */
 @OptIn(UnstableApi::class)
-private class SdrOnlyLut(
-    private val lut: SingleColorLut,
-) : GlEffect {
+private class LiveColorLut(
+    private val params: LiveFilterParams,
+) : ColorLut {
+    private var textureId = NO_TEXTURE
+    private var builtFor: LutKey? = null
+
+    override fun getLutTextureId(presentationTimeUs: Long): Int {
+        refresh()
+        return textureId
+    }
+
+    override fun getLength(presentationTimeUs: Long): Int = LUT_SIZE
+
+    override fun release() {
+        if (textureId != NO_TEXTURE) GlUtil.deleteTexture(textureId)
+        textureId = NO_TEXTURE
+        builtFor = null
+    }
+
     override fun toGlShaderProgram(
         context: Context,
         useHdr: Boolean,
-    ): GlShaderProgram = if (useHdr) PassThrough.toGlShaderProgram(context, true) else lut.toGlShaderProgram(context, false)
+    ): GlShaderProgram =
+        if (useHdr) PassThrough.toGlShaderProgram(context, true) else super<ColorLut>.toGlShaderProgram(context, false)
+
+    private fun refresh() {
+        val s = params.settings
+        val key = LutKey(s.gamma, s.grade, s.gradeStrength)
+        if (key == builtFor && textureId != NO_TEXTURE) return
+        val bitmap = buildBitmap(key)
+        val fresh = GlUtil.createTexture(bitmap)
+        bitmap.recycle()
+        if (textureId != NO_TEXTURE) GlUtil.deleteTexture(textureId)
+        textureId = fresh
+        builtFor = key
+    }
+
+    private fun buildBitmap(key: LutKey): Bitmap {
+        val last = (LUT_SIZE - 1).toDouble()
+        val inverse = 1.0 / key.gamma
+        val curve = DoubleArray(LUT_SIZE) { (it / last).pow(inverse) }
+        val colors = IntArray(LUT_SIZE * LUT_SIZE * LUT_SIZE)
+        val graded = DoubleArray(3)
+        for (r in 0 until LUT_SIZE) {
+            for (g in 0 until LUT_SIZE) {
+                for (b in 0 until LUT_SIZE) {
+                    val cr = curve[r]
+                    val cg = curve[g]
+                    val cb = curve[b]
+                    gradeColor(key.grade, cr, cg, cb, graded)
+                    val or = cr + (graded[0] - cr) * key.strength
+                    val og = cg + (graded[1] - cg) * key.strength
+                    val ob = cb + (graded[2] - cb) * key.strength
+                    colors[b + LUT_SIZE * (g + LUT_SIZE * r)] = (0xFF shl 24) or (to8(or) shl 16) or (to8(og) shl 8) or to8(ob)
+                }
+            }
+        }
+        return Bitmap.createBitmap(colors, LUT_SIZE, LUT_SIZE * LUT_SIZE, Bitmap.Config.ARGB_8888)
+    }
 
     private object PassThrough : RgbMatrix {
         private val identity = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
@@ -166,36 +226,10 @@ private class SdrOnlyLut(
             useHdr: Boolean,
         ): FloatArray = identity
     }
-}
 
-private const val LUT_SIZE = 33
-
-/** Gamma first, then the grade look at [strength], baked into one colour cube. */
-@OptIn(UnstableApi::class)
-private fun buildLut(
-    gamma: Float,
-    grade: VideoGrade,
-    strength: Float,
-): SingleColorLut {
-    val inverse = 1.0 / gamma
-    val last = (LUT_SIZE - 1).toDouble()
-    val cube = Array(LUT_SIZE) { Array(LUT_SIZE) { IntArray(LUT_SIZE) } }
-    val graded = DoubleArray(3)
-    for (r in 0 until LUT_SIZE) {
-        for (g in 0 until LUT_SIZE) {
-            for (b in 0 until LUT_SIZE) {
-                val cr = (r / last).pow(inverse)
-                val cg = (g / last).pow(inverse)
-                val cb = (b / last).pow(inverse)
-                gradeColor(grade, cr, cg, cb, graded)
-                val or = cr + (graded[0] - cr) * strength
-                val og = cg + (graded[1] - cg) * strength
-                val ob = cb + (graded[2] - cb) * strength
-                cube[r][g][b] = (0xFF shl 24) or (to8(or) shl 16) or (to8(og) shl 8) or to8(ob)
-            }
-        }
+    private companion object {
+        const val NO_TEXTURE = -1
     }
-    return SingleColorLut.createFromCube(cube)
 }
 
 private fun to8(value: Double): Int = (value.coerceIn(0.0, 1.0) * 255.0 + 0.5).toInt()
@@ -281,14 +315,15 @@ private fun gradeColor(
     out[2] = ob
 }
 
-/** A sharpening filter: a 3-tap kernel [-a, 1 + 2a, -a] run along both axes. It sums to 1, so brightness is kept. */
+/** A sharpening filter: a 3-tap kernel [-a, 1 + 2a, -a] run along both axes, read per frame. It sums to 1, so brightness is kept. */
 @OptIn(UnstableApi::class)
 private class Sharpen(
-    private val amount: Float,
+    private val params: LiveFilterParams,
 ) : SeparableConvolution() {
-    override fun getConvolution(presentationTimeUs: Long): ConvolutionFunction1D = Kernel(amount * MAX_SIDE_WEIGHT)
+    override fun getConvolution(presentationTimeUs: Long): ConvolutionFunction1D =
+        Kernel(params.settings.sharpness.coerceIn(0f, 1f) * MAX_SIDE_WEIGHT)
 
-    private class Kernel(
+    private data class Kernel(
         private val side: Float,
     ) : ConvolutionFunction1D {
         override fun domainStart(): Float = -1.5f

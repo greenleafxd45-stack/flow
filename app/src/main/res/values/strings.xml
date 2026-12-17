@@ -3886,7 +3886,7 @@
     <string name="profiles_in_use">In use</string>
     <string name="video_filters">Video filters</string>
     <string name="video_filters_enable">Picture filters</string>
-    <string name="video_filters_hint">Adjust how videos look. The first time you turn this on, the video reloads once.</string>
+    <string name="video_filters_hint">Adjust how videos look. Changes show right away, even while paused. The first time you turn this on, the video reloads once.</string>
     <string name="filter_section_picture">Picture</string>
     <string name="filter_section_color">Color</string>
     <string name="filter_section_grading">Color grading</string>
