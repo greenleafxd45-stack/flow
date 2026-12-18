@@ -356,6 +356,7 @@ fun VideoPlayerSurface(
                     if (view.resizeMode != desiredResizeMode) {
                         view.resizeMode = desiredResizeMode
                     }
+                    manager.setVideoFillMode(desiredResizeMode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL)
 
                     view.setBackgroundColor(
                         if (ambientActive) android.graphics.Color.TRANSPARENT else android.graphics.Color.BLACK,

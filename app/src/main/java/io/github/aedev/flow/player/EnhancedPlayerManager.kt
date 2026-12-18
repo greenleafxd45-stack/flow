@@ -634,6 +634,14 @@ class EnhancedPlayerManager private constructor() {
 
     /** The size of the surface the video is drawn on; Media3's effect pipeline needs it when the surface is attached by hand. */
     private var videoOutputSize: Size? = null
+
+    /** Whether Flow's fill mode is on, where the picture is stretched to the whole screen. */
+    private var videoFillMode = false
+
+    fun setVideoFillMode(fill: Boolean) {
+        videoFillMode = fill
+        videoFilters?.onFillMode(fill)
+    }
     private var qualityManager: QualityManager? = null
     private var surfaceManager: SurfaceManager? = null
 
@@ -948,9 +956,18 @@ class EnhancedPlayerManager private constructor() {
         videoFilters?.release()
         videoFilters =
             player?.let { built ->
-                VideoFilterController(built, VideoFilterStore.get(context), scope) {
+                val metrics = context.resources.displayMetrics
+                VideoFilterController(
+                    built,
+                    VideoFilterStore.get(context),
+                    scope,
+                    minOf(metrics.widthPixels, metrics.heightPixels),
+                ) {
                     reloadCurrentStream(null, "video-filters")
-                }.also { controller -> videoOutputSize?.let { controller.onOutputSize(it.width, it.height) } }
+                }.also { controller ->
+                    controller.onFillMode(videoFillMode)
+                    videoOutputSize?.let { controller.onOutputSize(it.width, it.height) }
+                }
             }
 
         // Apply initial loop preference + restore remembered playback speed
