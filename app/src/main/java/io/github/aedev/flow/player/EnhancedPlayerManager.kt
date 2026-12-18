@@ -41,6 +41,7 @@ import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
 import io.github.aedev.flow.player.analytics.PlaybackAnalyticsLogger
+import io.github.aedev.flow.player.filter.FilterDiagnostics
 import io.github.aedev.flow.player.filter.VideoFilterController
 import io.github.aedev.flow.player.filter.VideoFilterStore
 import io.github.aedev.flow.player.analytics.RenderedFirstFrameListener
@@ -940,6 +941,7 @@ class EnhancedPlayerManager private constructor() {
 
         audioFeaturesManager?.setPlayer(player!!)
 
+        surfaceManager?.onPlayerReplaced()
         sendVideoOutputSize()
 
         // Picture filters: effects must be set before the first prepare, so this runs right after creation.
@@ -3091,9 +3093,12 @@ class EnhancedPlayerManager private constructor() {
 
     private fun sendVideoOutputSize() {
         // Never "unknown": a 1 x 1 stand-in lasts only until the surface reports its real size a moment later.
+        // Without a surface the renderer would throw on the size; it is sent again as soon as one is set.
+        if (surfaceManager?.hasVideoSurface != true) return
         val size = videoOutputSize ?: Size(1, 1)
         val current = player ?: return
         Log.w("VideoOutputSize", "Sending output size ${size.width}x${size.height} to the video renderer")
+        FilterDiagnostics.record("output size ${size.width}x${size.height} sent")
         for (index in 0 until current.rendererCount) {
             if (current.getRendererType(index) == C.TRACK_TYPE_VIDEO) {
                 current

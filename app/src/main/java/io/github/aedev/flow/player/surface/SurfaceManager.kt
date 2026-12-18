@@ -32,7 +32,21 @@ class SurfaceManager {
      */
     var onVideoSurfaceSet: ((width: Int, height: Int) -> Unit)? = null
 
+    /**
+     * Whether the player has a surface right now. Media3's video renderer crashes if it is told a size while it has
+     * none, so sizes are only sent while this is true.
+     */
+    @Volatile
+    var hasVideoSurface: Boolean = false
+        private set
+
+    /** A new player has no surface until one is attached to it. */
+    fun onPlayerReplaced() {
+        hasVideoSurface = false
+    }
+
     private fun notifyVideoSurfaceSet(holder: SurfaceHolder?) {
+        hasVideoSurface = true
         val frame = runCatching { holder?.surfaceFrame }.getOrNull()
         onVideoSurfaceSet?.invoke(frame?.width() ?: 0, frame?.height() ?: 0)
     }
@@ -141,13 +155,16 @@ class SurfaceManager {
                         Log.d(TAG, "Attached placeholder surface (surface detached temporarily)")
                     } ?: run {
                         player.clearVideoSurface()
+                        hasVideoSurface = false
                     }
                     stalePlaceholder?.let { runCatching { it.release() } }
                 } else {
                     player.clearVideoSurface()
+                    hasVideoSurface = false
                 }
             } else {
                 player?.clearVideoSurface()
+                hasVideoSurface = false
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to attach placeholder surface", e)
@@ -257,6 +274,7 @@ class SurfaceManager {
     fun release(player: ExoPlayer?) {
         try {
             player?.clearVideoSurface()
+            hasVideoSurface = false
         } catch (e: Exception) {
             Log.w(TAG, "Failed to clear surface during release", e)
         }

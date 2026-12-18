@@ -6,11 +6,11 @@ import androidx.media3.common.Effect
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.VideoFrameProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 internal class VideoFilterController(
     private val player: ExoPlayer,
     private val store: VideoFilterStore,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val reloadForPipeline: () -> Unit,
 ) {
     private val params = LiveFilterParams()
@@ -46,6 +46,7 @@ internal class VideoFilterController(
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private val job: Job
+    private var pausedRefresh: Job? = null
 
     private val listener =
         object : Player.Listener {
@@ -58,6 +59,7 @@ internal class VideoFilterController(
                 while (cause != null) {
                     if (cause is VideoFrameProcessingException) {
                         Log.w(TAG, "Picture filters failed, turning them off", error)
+                        FilterDiagnostics.record("pipeline error, filters turned off: ${error.errorCodeName} ${cause.message.orEmpty()}")
                         store.update { it.copy(enabled = false) }
                         return
                     }
@@ -102,6 +104,7 @@ internal class VideoFilterController(
         try {
             if (wanted != applied) {
                 Log.w(TAG, "Effects: ${wanted.size} (process height ${processHeight()}, surface ${surfaceWidth}x$surfaceHeight)")
+                FilterDiagnostics.record("effects=${wanted.size} processHeight=${processHeight()} surface=${surfaceWidth}x$surfaceHeight playing=${player.isPlaying}")
                 player.setVideoEffects(wanted)
                 applied = wanted
                 if (!pipelineReady) {
@@ -110,11 +113,28 @@ internal class VideoFilterController(
                     return
                 }
             }
-            // Playing, the next frame carries the change; paused, nothing would, so redraw the one on screen.
-            if (!player.isPlaying) player.setVideoEffects(VideoFrameProcessor.REDRAW)
+            refreshPausedFrame()
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not apply video filters", e)
         }
+    }
+
+    /**
+     * Playing, the next frame carries a change. Paused, no frame is coming, and Media3's own redraw command needs a
+     * cache ExoPlayer doesn't turn on (it throws), so the frame on screen is decoded again by seeking to where it
+     * already is. A change made during the short wait is picked up by the same seek.
+     */
+    private fun refreshPausedFrame() {
+        if (player.isPlaying || player.playbackState != Player.STATE_READY) return
+        if (pausedRefresh?.isActive == true) return
+        pausedRefresh =
+            scope.launch {
+                delay(PAUSED_REFRESH_MS)
+                if (!player.isPlaying && player.playbackState == Player.STATE_READY) {
+                    FilterDiagnostics.record("paused refresh: seek to ${player.currentPosition}")
+                    player.seekTo(player.currentPosition)
+                }
+            }
     }
 
     private fun desiredEffects(settings: VideoFilterSettings): List<Effect> = pipeline.effects(settings.sharpness > 0f, processHeight())
@@ -136,11 +156,13 @@ internal class VideoFilterController(
 
     fun release() {
         job.cancel()
+        pausedRefresh?.cancel()
         player.removeListener(listener)
     }
 
     private companion object {
         const val TAG = "VideoFilterController"
+        const val PAUSED_REFRESH_MS = 150L
         const val MIN_PROCESS_HEIGHT = 240
         const val SHRINK_THRESHOLD = 1.25
     }

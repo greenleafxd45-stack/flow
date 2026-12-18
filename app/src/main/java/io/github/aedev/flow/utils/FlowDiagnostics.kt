@@ -2,6 +2,7 @@ package io.github.aedev.flow.utils
 
 import android.app.ActivityManager
 import android.content.Context
+import io.github.aedev.flow.player.filter.FilterDiagnostics
 import android.os.Build
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
@@ -150,6 +151,9 @@ object FlowDiagnostics {
                 appendLine("Android      : ${info.androidRelease} (SDK ${info.sdk})")
                 appendLine("Brand        : ${info.brand}")
                 appendLine("App version  : ${info.versionName?.let { "$it (${info.versionCode})" } ?: "unknown"}")
+                appendLine()
+                appendLine("Picture filters:")
+                appendLine(runCatching { FilterDiagnostics.summary(context) }.getOrDefault("(unavailable)"))
             }.trimEnd()
         }
 
