@@ -45,6 +45,9 @@ internal class VideoFilterController(
     private var applied: List<Effect>? = null
     private var surfaceWidth = 0
     private var surfaceHeight = 0
+    private var pendingWidth = 0
+    private var pendingHeight = 0
+    private var sizeSettle: Job? = null
     private val job: Job
     private var pausedRefresh: Job? = null
 
@@ -84,15 +87,26 @@ internal class VideoFilterController(
             }
     }
 
-    /** The size of the surface the video is drawn on, in pixels. */
+    /**
+     * The size of the surface the video is drawn on, in pixels. It is applied once it has stayed the same for a moment,
+     * so the many sizes of a fullscreen animation don't each rebuild the effects.
+     */
     fun onOutputSize(
         width: Int,
         height: Int,
     ) {
-        if (width <= 0 || height <= 0 || (width == surfaceWidth && height == surfaceHeight)) return
-        surfaceWidth = width
-        surfaceHeight = height
-        refresh()
+        if (width <= 0 || height <= 0 || (width == pendingWidth && height == pendingHeight)) return
+        pendingWidth = width
+        pendingHeight = height
+        sizeSettle?.cancel()
+        sizeSettle =
+            scope.launch {
+                delay(SIZE_SETTLE_MS)
+                if (pendingWidth == surfaceWidth && pendingHeight == surfaceHeight) return@launch
+                surfaceWidth = pendingWidth
+                surfaceHeight = pendingHeight
+                refresh()
+            }
     }
 
     private fun refresh() = onSettings(store.state.value)
@@ -137,7 +151,8 @@ internal class VideoFilterController(
             }
     }
 
-    private fun desiredEffects(settings: VideoFilterSettings): List<Effect> = pipeline.effects(settings.sharpness > 0f, processHeight())
+    private fun desiredEffects(settings: VideoFilterSettings): List<Effect> =
+        pipeline.effects(settings.sharpness > 0f, processHeight(), surfaceWidth, surfaceHeight)
 
     /**
      * The height to shrink frames to before the filters run, or 0 to leave them alone. It is the height the video
@@ -157,12 +172,14 @@ internal class VideoFilterController(
     fun release() {
         job.cancel()
         pausedRefresh?.cancel()
+        sizeSettle?.cancel()
         player.removeListener(listener)
     }
 
     private companion object {
         const val TAG = "VideoFilterController"
         const val PAUSED_REFRESH_MS = 150L
+        const val SIZE_SETTLE_MS = 100L
         const val MIN_PROCESS_HEIGHT = 240
         const val SHRINK_THRESHOLD = 1.25
     }

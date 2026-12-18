@@ -41,6 +41,9 @@ internal class VideoFilterPipeline(
     private val sharpen = Sharpen(params)
     private var downscale: Presentation? = null
     private var downscaleHeight = 0
+    private var stretch: Presentation? = null
+    private var stretchWidth = 0
+    private var stretchHeight = 0
 
     /**
      * The effects in order. [processHeight] above zero first shrinks the frame to that height, so the colour and
@@ -49,12 +52,32 @@ internal class VideoFilterPipeline(
     fun effects(
         withSharpen: Boolean,
         processHeight: Int,
+        surfaceWidth: Int,
+        surfaceHeight: Int,
     ): List<Effect> =
         buildList<Effect> {
             if (processHeight > 0) add(downscaleTo(processHeight))
             add(lut)
             if (withSharpen) add(sharpen)
+            if (surfaceWidth > 0 && surfaceHeight > 0) add(stretchTo(surfaceWidth, surfaceHeight))
         }
+
+    /**
+     * Fills the whole surface with the picture. Media3 would otherwise fit it inside with bars, which hides
+     * Flow's fit, fill and zoom modes: those work by sizing the surface (to the video's shape for fit and zoom,
+     * to the screen's for fill), and the picture has to follow the surface exactly the way it does without filters.
+     */
+    private fun stretchTo(
+        width: Int,
+        height: Int,
+    ): Presentation {
+        stretch?.takeIf { stretchWidth == width && stretchHeight == height }?.let { return it }
+        return Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_STRETCH_TO_FIT).also {
+            stretch = it
+            stretchWidth = width
+            stretchHeight = height
+        }
+    }
 
     private fun downscaleTo(height: Int): Presentation {
         downscale?.takeIf { downscaleHeight == height }?.let { return it }
