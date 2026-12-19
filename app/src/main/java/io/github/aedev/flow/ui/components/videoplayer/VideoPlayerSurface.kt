@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -173,21 +174,28 @@ fun VideoPlayerSurface(
                 }
             }
 
-        // Going fullscreen or rotating resizes the view; the picture filters must draw at exactly the view's size.
-        val layoutListener =
-            android.view.View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                manager.setVideoOutputSize(view.width, view.height)
-            }
-        surfaceView.addOnLayoutChangeListener(layoutListener)
-
         surfaceView.holder.addCallback(callback)
         attachIfValid(surfaceView.holder)
-        manager.setVideoOutputSize(surfaceView.width, surfaceView.height)
 
         onDispose {
-            surfaceView.removeOnLayoutChangeListener(layoutListener)
             surfaceView.holder.removeCallback(callback)
             attachedHolder?.let(manager::detachVideoSurface)
+        }
+    }
+
+    // Filtered video is drawn at one fixed size and the system scales it to the view, exactly as it does for
+    // unfiltered video, so fit, fill and zoom keep working and resizing never touches the filter pipeline.
+    val filterManager = remember { EnhancedPlayerManager.getInstance() }
+    val filterSurfaceSize by filterManager.filterSurfaceSize.collectAsState()
+    LaunchedEffect(playerView, filterSurfaceSize) {
+        val holder =
+            (playerView.videoSurfaceView?.takeUnless { it is SphericalGLSurfaceView } as? SurfaceView)?.holder
+                ?: return@LaunchedEffect
+        val size = filterSurfaceSize
+        if (size != null) {
+            holder.setFixedSize(size.width, size.height)
+        } else {
+            holder.setSizeFromLayout()
         }
     }
 
@@ -356,7 +364,6 @@ fun VideoPlayerSurface(
                     if (view.resizeMode != desiredResizeMode) {
                         view.resizeMode = desiredResizeMode
                     }
-                    manager.setVideoFillMode(desiredResizeMode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL)
 
                     view.setBackgroundColor(
                         if (ambientActive) android.graphics.Color.TRANSPARENT else android.graphics.Color.BLACK,

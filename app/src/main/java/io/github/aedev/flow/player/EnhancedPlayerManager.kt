@@ -635,13 +635,13 @@ class EnhancedPlayerManager private constructor() {
     /** The size of the surface the video is drawn on; Media3's effect pipeline needs it when the surface is attached by hand. */
     private var videoOutputSize: Size? = null
 
-    /** Whether Flow's fill mode is on, where the picture is stretched to the whole screen. */
-    private var videoFillMode = false
+    private val _filterSurfaceSize = MutableStateFlow<Size?>(null)
 
-    fun setVideoFillMode(fill: Boolean) {
-        videoFillMode = fill
-        videoFilters?.onFillMode(fill)
-    }
+    /**
+     * The fixed size the video surface must keep while picture filters are active, or null to follow the layout. The
+     * filtered picture is drawn at this size and the system scales it to the screen, as it does for unfiltered video.
+     */
+    val filterSurfaceSize: StateFlow<Size?> = _filterSurfaceSize.asStateFlow()
     private var qualityManager: QualityManager? = null
     private var surfaceManager: SurfaceManager? = null
 
@@ -962,11 +962,13 @@ class EnhancedPlayerManager private constructor() {
                     VideoFilterStore.get(context),
                     scope,
                     minOf(metrics.widthPixels, metrics.heightPixels),
+                    onWorkingSize = { width, height ->
+                        _filterSurfaceSize.value = if (width > 0 && height > 0) Size(width, height) else null
+                        sendVideoOutputSize()
+                    },
                 ) {
                     reloadCurrentStream(null, "video-filters")
                 }.also { controller ->
-                    controller.onFillMode(videoFillMode)
-                    videoOutputSize?.let { controller.onOutputSize(it.width, it.height) }
                 }
             }
 
@@ -3103,7 +3105,6 @@ class EnhancedPlayerManager private constructor() {
     ) {
         if (width > 0 && height > 0) {
             videoOutputSize = Size(width, height)
-            videoFilters?.onOutputSize(width, height)
         }
         sendVideoOutputSize()
     }
@@ -3112,7 +3113,7 @@ class EnhancedPlayerManager private constructor() {
         // Never "unknown": a 1 x 1 stand-in lasts only until the surface reports its real size a moment later.
         // Without a surface the renderer would throw on the size; it is sent again as soon as one is set.
         if (surfaceManager?.hasVideoSurface != true) return
-        val size = videoOutputSize ?: Size(1, 1)
+        val size = _filterSurfaceSize.value ?: videoOutputSize ?: Size(1, 1)
         val current = player ?: return
         Log.w("VideoOutputSize", "Sending output size ${size.width}x${size.height} to the video renderer")
         FilterDiagnostics.record("output size ${size.width}x${size.height} sent")

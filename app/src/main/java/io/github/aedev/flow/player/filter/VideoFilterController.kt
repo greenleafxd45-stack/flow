@@ -13,24 +13,30 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Keeps [player]'s picture effects in step with [VideoFilterStore] while a video plays.
  *
+ * Without filters a video is drawn at its own size and Android scales it to the screen, which is what makes fit, fill
+ * and zoom work and costs nothing when the screen changes shape. Filtered video takes the same road: the effects
+ * draw at one fixed working size, the size of the video (shrunk to the screen's size if the video is bigger), and
+ * the surface is told to keep exactly that size ([onWorkingSize]), so the system scales it to the screen just the
+ * same. Going fullscreen or changing the fit mode then changes nothing inside the pipeline, so nothing stalls.
+ *
  * Rebuilding Media3's video pipeline takes a noticeable moment on a modest phone, so it is built as rarely as
- * possible. The effects read their numbers from [LiveFilterParams] on every frame, so moving a slider, switching the
- * filters off and on, and resizing the video all just change numbers. The effect list is only replaced when
- * sharpness is first switched on or off, when a different video needs a different working size, or when the video
- * is stretched to fill the screen.
+ * possible. The effects read their numbers from [LiveFilterParams] on every frame, so moving a slider or switching
+ * the filters off and on just changes numbers. The effect list is only replaced when sharpness is first switched on
+ * or off, or when a different video needs a different working size.
  *
  * Once the pipeline exists it stays for the life of the player: switching the filters off makes every effect a
- * no-op instead of removing it. A video larger than the screen can show is shrunk to the screen's size before the
- * colour and sharpening passes, which keeps their cost down. Media3 only draws effects when its pipeline was set
- * up before playback started, so the first time the filters are turned on for a player the current stream is
- * reloaded once ([reloadForPipeline]). If the pipeline ever fails, the filters are switched off rather than letting
- * playback break again and again. Must be created and released on the player's thread.
+ * no-op instead of removing it. Media3 only draws effects when its pipeline was set up before playback started, so
+ * the first time the filters are turned on for a player the current stream is reloaded once ([reloadForPipeline]).
+ * If the pipeline ever fails, the filters are switched off rather than letting playback break again and again.
+ * Must be created and released on the player's thread.
  *
  * @param displayShortSide the shorter side of the screen in pixels: no video is ever shown taller than this.
+ * @param onWorkingSize told the working size in pixels, or 0 x 0 while the filters have no pipeline.
  */
 @OptIn(UnstableApi::class)
 internal class VideoFilterController(
@@ -38,18 +44,13 @@ internal class VideoFilterController(
     private val store: VideoFilterStore,
     private val scope: CoroutineScope,
     private val displayShortSide: Int,
+    private val onWorkingSize: (width: Int, height: Int) -> Unit,
     private val reloadForPipeline: () -> Unit,
 ) {
     private val params = LiveFilterParams()
     private val pipeline = VideoFilterPipeline(params)
     private var pipelineReady = false
     private var applied: List<Effect>? = null
-    private var surfaceWidth = 0
-    private var surfaceHeight = 0
-    private var pendingWidth = 0
-    private var pendingHeight = 0
-    private var fill = false
-    private var sizeSettle: Job? = null
     private var pausedRefresh: Job? = null
     private val job: Job
 
@@ -83,8 +84,7 @@ internal class VideoFilterController(
             ) {
                 if (droppedFrames >= MIN_REPORTED_DROPS) {
                     FilterDiagnostics.record(
-                        "dropped $droppedFrames frames in ${elapsedMs}ms (filters ${if (store.state.value.enabled) "on" else "off"}, " +
-                            "surface ${surfaceWidth}x$surfaceHeight)",
+                        "dropped $droppedFrames frames in ${elapsedMs}ms (filters ${if (store.state.value.enabled) "on" else "off"})",
                     )
                 }
             }
@@ -98,6 +98,7 @@ internal class VideoFilterController(
             player.setVideoEffects(effects)
             pipelineReady = true
             applied = effects
+            publishWorkingSize()
         }
         player.addListener(listener)
         player.addAnalyticsListener(analytics)
@@ -105,35 +106,6 @@ internal class VideoFilterController(
             scope.launch {
                 store.state.collect { settings -> onSettings(settings) }
             }
-    }
-
-    /**
-     * The size of the surface the video is drawn on, in pixels. It is applied once it has stayed the same for a moment,
-     * so the many sizes of a fullscreen animation don't each cause work.
-     */
-    fun onOutputSize(
-        width: Int,
-        height: Int,
-    ) {
-        if (width <= 0 || height <= 0 || (width == pendingWidth && height == pendingHeight)) return
-        pendingWidth = width
-        pendingHeight = height
-        sizeSettle?.cancel()
-        sizeSettle =
-            scope.launch {
-                delay(SIZE_SETTLE_MS)
-                if (pendingWidth == surfaceWidth && pendingHeight == surfaceHeight) return@launch
-                surfaceWidth = pendingWidth
-                surfaceHeight = pendingHeight
-                refresh()
-            }
-    }
-
-    /** Whether the picture is stretched to fill the screen (Flow's fill mode), which needs the surface's exact size. */
-    fun onFillMode(fillScreen: Boolean) {
-        if (fillScreen == fill) return
-        fill = fillScreen
-        refresh()
     }
 
     private fun refresh() = onSettings(store.state.value)
@@ -147,22 +119,38 @@ internal class VideoFilterController(
         val wanted = desiredEffects(settings)
         try {
             if (wanted != applied) {
-                Log.w(TAG, "Effects: ${wanted.size} (process height ${processHeight()}, fill $fill, surface ${surfaceWidth}x$surfaceHeight)")
                 FilterDiagnostics.record(
-                    "effects=${wanted.size} processHeight=${processHeight()} fill=$fill surface=${surfaceWidth}x$surfaceHeight playing=${player.isPlaying}",
+                    "effects=${wanted.size} processHeight=${processHeight()} playing=${player.isPlaying} " +
+                        "working=${workingSize()?.let { "${it.first}x${it.second}" } ?: "none"}",
                 )
                 player.setVideoEffects(wanted)
                 applied = wanted
                 if (!pipelineReady) {
                     pipelineReady = true
+                    publishWorkingSize()
                     reloadForPipeline()
                     return
                 }
             }
+            publishWorkingSize()
             refreshPausedFrame()
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not apply video filters", e)
         }
+    }
+
+    private var publishedWidth = 0
+    private var publishedHeight = 0
+
+    private fun publishWorkingSize() {
+        val size = if (pipelineReady) workingSize() else null
+        val width = size?.first ?: 0
+        val height = size?.second ?: 0
+        if (width == publishedWidth && height == publishedHeight) return
+        publishedWidth = width
+        publishedHeight = height
+        FilterDiagnostics.record("working size ${width}x$height")
+        onWorkingSize(width, height)
     }
 
     /**
@@ -184,39 +172,50 @@ internal class VideoFilterController(
     }
 
     /** The structure only follows whether sharpness was ever raised, never the on/off switch, so toggling rebuilds nothing. */
-    private fun desiredEffects(settings: VideoFilterSettings): List<Effect> =
-        pipeline.effects(
-            withSharpen = settings.sharpness > 0f,
-            processHeight = processHeight(),
-            surfaceWidth = if (fill) surfaceWidth else 0,
-            surfaceHeight = if (fill) surfaceHeight else 0,
-        )
+    private fun desiredEffects(settings: VideoFilterSettings): List<Effect> = pipeline.effects(settings.sharpness > 0f, processHeight())
+
+    /** The playing video's size, turned upright, or null before it is known. */
+    private fun videoSize(): Pair<Int, Int>? {
+        val format = player.videoFormat ?: return null
+        val rotated = format.rotationDegrees == 90 || format.rotationDegrees == 270
+        val width = if (rotated) format.height else format.width
+        val height = if (rotated) format.width else format.height
+        return if (width > 0 && height > 0) width to height else null
+    }
 
     /**
-     * The height to shrink frames to before the filters run, or 0 to leave them alone. It is the screen's short side,
-     * the tallest a video can ever be shown, and only for a video clearly taller than that. It depends on the video
-     * and the screen alone, not on the surface, so going fullscreen doesn't change it.
+     * The height to shrink frames to before the filters run, or 0 to leave them alone: the screen's short side, the
+     * tallest a video can ever be shown, and only for a video clearly taller than that. It depends on the video and
+     * the screen alone, so going fullscreen doesn't change it.
      */
     private fun processHeight(): Int {
-        val format = player.videoFormat ?: return 0
-        val rotated = format.rotationDegrees == 90 || format.rotationDegrees == 270
-        val videoHeight = if (rotated) format.width else format.height
+        val (_, videoHeight) = videoSize() ?: return 0
         val limit = (displayShortSide / 2) * 2
         return if (limit >= MIN_PROCESS_HEIGHT && videoHeight > limit * SHRINK_THRESHOLD) limit else 0
     }
 
+    /** The size the effects draw at, with the video's shape kept: the video's own, or shrunk to [processHeight]. */
+    private fun workingSize(): Pair<Int, Int>? {
+        val (videoWidth, videoHeight) = videoSize() ?: return null
+        val height = processHeight()
+        if (height == 0) return even(videoWidth) to even(videoHeight)
+        val width = (videoWidth.toDouble() * height / videoHeight).roundToInt()
+        return even(width) to even(height)
+    }
+
+    private fun even(value: Int): Int = maxOf(2, (value / 2) * 2)
+
     fun release() {
         job.cancel()
         pausedRefresh?.cancel()
-        sizeSettle?.cancel()
         player.removeListener(listener)
         player.removeAnalyticsListener(analytics)
+        onWorkingSize(0, 0)
     }
 
     private companion object {
         const val TAG = "VideoFilterController"
         const val PAUSED_REFRESH_MS = 150L
-        const val SIZE_SETTLE_MS = 100L
         const val MIN_PROCESS_HEIGHT = 240
         const val SHRINK_THRESHOLD = 1.25
         const val MIN_REPORTED_DROPS = 3
